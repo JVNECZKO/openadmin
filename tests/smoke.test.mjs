@@ -2495,3 +2495,19 @@ test('PWA manifest, service worker and offline fallback are public and scoped', 
   assert.match(page, /rel="manifest"/);
   assert.match(page, /data-pwa-install/);
 });
+
+test('IMAP migration page renders the mapping preview flow', async () => {
+  const cookie = await loginAs('demouser');
+  const res = await fetch(base + '/user/imapsync', { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Migracja IMAP/);
+  assert.match(html, /Pokaż plan migracji/);
+  const csrf = html.match(/name="_csrf" value="([^"]+)"/)[1];
+  const blocked = await fetch(base + '/user/imapsync/preview', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, source_host: 'localhost', source_user: 'me@old.example', destination: 'demouser@example.com' }).toString(),
+  });
+  assert.equal(blocked.status, 302);
+  assert.match(blocked.headers.get('location') || '', /flash=/);
+});
