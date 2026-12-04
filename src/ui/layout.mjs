@@ -200,10 +200,10 @@ function autoRefreshControl() {
   </button>`;
 }
 
-function sidebar({ user, level, caps, path, counts, storage, version }) {
-  const brand = setting('brand_name', 'OpenAdmin');
-  const subtitle = setting('brand_subtitle', level === 'admin' ? 'Server' : level === 'reseller' ? 'Reseller' : 'Control Panel');
-  const logo = setting('brand_logo', '');
+function sidebar({ user, level, caps, path, counts, storage, version, brandOverride = null }) {
+  const brand = brandOverride?.name || setting('brand_name', 'OpenAdmin');
+  const subtitle = brandOverride?.subtitle || setting('brand_subtitle', level === 'admin' ? 'Server' : level === 'reseller' ? 'Reseller' : 'Control Panel');
+  const logo = brandOverride?.logo || setting('brand_logo', '');
   let teamPermissions = null;
   try { teamPermissions = JSON.parse(user?.team_permissions || 'null'); } catch { teamPermissions = null; }
   const groups = navFor(level, caps, { admin: user.level === 'admin', reseller: user.level !== 'user', lang: user?.language || 'pl', mode: user?.ui_mode || 'simple', teamPermissions });
@@ -333,6 +333,16 @@ function withCsrf(markup, csrf) {
   });
 }
 
+function panelBrand(user, level) {
+  const owner = user?.team_owner || (level === 'user' ? user?.owner : '');
+  if (!owner) return null;
+  try {
+    const raw = JSON.parse(setting(`reseller_brand:${owner}`, '') || 'null');
+    if (!raw || !raw.name) return null;
+    return { name: String(raw.name), logo: String(raw.logo || ''), subtitle: 'Portal klienta', footer: String(raw.footer || '') };
+  } catch { return null; }
+}
+
 export function renderPage({
   title, subtitle = '', body, user, level, caps, active = '', csrf, flash = null,
   actions = [], counts = null, storage = null, wide = false, searchIndex = [], notifyUrl = '',
@@ -341,7 +351,10 @@ export function renderPage({
   const pl = (user.language || 'pl') !== 'en';
   const viewLevel = layoutLevelFor(path, level, user);
   const navIndex = viewLevel === level ? searchIndex : searchIndexForLevel(viewLevel, caps, user);
-  const docTitle = title ? `${title} · ${setting('brand_name', 'OpenAdmin')}` : setting('brand_name', 'OpenAdmin');
+  const brandOverride = panelBrand(user, level);
+  const brandName = brandOverride?.name || setting('brand_name', 'OpenAdmin');
+  const footerBrand = brandOverride?.footer || setting('brand_footer', `OpenAdmin ${VERSION} · free & open source (AGPL-3.0) · unlimited accounts`);
+  const docTitle = title ? `${title} · ${brandName}` : brandName;
   const page = html`<!DOCTYPE html>
 <html lang="${htmlLang(user.language || 'pl')}" data-skin="${user.skin || 'evolution'}">
 <head>
@@ -361,7 +374,7 @@ export function renderPage({
   <a class="skip-link" href="#main-content">${pl ? 'Przejdź do treści' : 'Skip to content'}</a>
   ${impersonationBanner({ user, csrf })}
   <div class="app-shell">
-    ${sidebar({ user, level: viewLevel, caps, path, counts, storage, version: VERSION })}
+    ${sidebar({ user, level: viewLevel, caps, path, counts, storage, version: VERSION, brandOverride })}
     <div class="app-main">
       ${topbar({ user, level: viewLevel, path, csrf, title, notifications: counts?.notifications || 0, notifyUrl })}
       <main class="content ${wide ? 'content-wide' : ''}" id="main-content" tabindex="-1">
@@ -385,7 +398,7 @@ export function renderPage({
         ${setting('template:footer.html', '') ? raw(`<div class="template-footer">${setting('template:footer.html', '')}</div>`) : ''}
       </main>
       <footer class="app-footer">
-        <span>${setting('brand_footer', `OpenAdmin ${VERSION} · free & open source (AGPL-3.0) · unlimited accounts`)}</span>
+        <span>${footerBrand}</span>
         <span class="footer-links"><a href="/api/v1/openapi.json">API</a><a href="/help">${pl ? 'Dokumentacja' : 'Documentation'}</a><a href="/admin/license">${pl ? 'Licencja' : 'License'}</a></span>
       </footer>
     </div>

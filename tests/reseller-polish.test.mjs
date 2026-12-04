@@ -445,6 +445,11 @@ test('reseller white-label portal shows invoices and accepts customer tickets', 
   assert.doesNotMatch(portal.html, /OpenAdmin/);
   assert.match(portal.html, /name="subject"/);
   assert.match(portal.html, /Zapłać online/);
+  const tech = await getPage('/user', clientCookie);
+  assert.equal(tech.res.status, 200);
+  assert.match(tech.html, new RegExp(brandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.match(tech.html, /Portal klienta/);
+  assert.doesNotMatch(tech.html, /OpenAdmin/);
 
   const ticket = await form('/portal/tickets', {
     _csrf: csrf(portal.html), subject: `Portal ticket ${stamp}`, department: 'billing', message: 'Proszę o fakturę.',

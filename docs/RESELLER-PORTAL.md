@@ -48,6 +48,14 @@ portal then gets a **Zapłać online** button.
   paid from the billing table after receiving a transfer.
 - Payment instructions configured in the brand are shown under the invoice list.
 
+## White-label technical panel
+
+Customers and team members of a reseller see the reseller's name, logo and footer
+in the technical panel (`/user` and reseller team views), not only in `/portal`.
+The override is resolved from `reseller_brand:<owner>`; a customer with no
+reseller keeps the global panel branding. Login stays on the global brand until
+the owner is known.
+
 ## Customer portal
 
 The portal shows:
