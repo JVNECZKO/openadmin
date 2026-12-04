@@ -1,5 +1,7 @@
 // Administrator panel/OS update center.
 import { html as h } from '../util.mjs';
+import { setting, setSetting } from '../db.mjs';
+import { normalizeUpdateWindow, updateWindowState, DEFAULT_UPDATE_WINDOW } from '../updatewindow.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, badge, alert, tabs, kvList, progress } from '../ui/components.mjs';
 import {
@@ -15,6 +17,28 @@ import {
 import { cancelJob, retryJob, resumeJob, jobView } from '../backups.mjs';
 
 const A = '/admin/updates-center';
+
+function getUpdateWindow() {
+  try { return JSON.parse(setting('update_window', '') || 'null') || { ...DEFAULT_UPDATE_WINDOW }; }
+  catch { return { ...DEFAULT_UPDATE_WINDOW }; }
+}
+
+function windowCard(ctx, state) {
+  const w = state.window || { ...DEFAULT_UPDATE_WINDOW };
+  return card('Okno serwisowe', h`
+    <p class="small muted">Aktualizacje panelu są dozwolone tylko w tym dziennym oknie. Poza nim przycisk jest zablokowany; wymuszenie wymaga świadomego potwierdzenia.</p>
+    ${state.enabled ? alert(state.label, state.open ? 'ok' : 'warn') : alert('Okno jest wyłączone — aktualizacje można uruchomić o dowolnej porze.', 'info')}
+    <form method="post" action="${A}/window" class="oa-form">
+      <input type="hidden" name="_csrf" value="${ctx.csrf}">
+      <div class="form-grid">
+        <div class="field"><label class="field-label">Włącz ograniczenie</label><select name="enabled"><option value="0" ${w.enabled ? '' : 'selected'}>Nie</option><option value="1" ${w.enabled ? 'selected' : ''}>Tak</option></select></div>
+        <div class="field"><label class="field-label">Strefa czasowa</label><input name="timezone" value="${w.timezone}" placeholder="Europe/Warsaw"></div>
+        <div class="field"><label class="field-label">Od</label><input name="start" type="time" value="${w.start}" required></div>
+        <div class="field"><label class="field-label">Do</label><input name="end" type="time" value="${w.end}" required></div>
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz okno</button></div>
+    </form>`, { sub: 'Codzienne okno; start i koniec w podanej strefie IANA' });
+}
 
 function flashFrom(ctx) {
   return ctx.query.flash ? { type: ctx.query.type === 'error' ? 'error' : 'ok', message: String(ctx.query.flash) } : null;
@@ -164,14 +188,17 @@ export function register(router) {
     const tab = ['panel', 'os'].includes(String(ctx.query.tab)) ? String(ctx.query.tab) : 'panel';
     const info = updateInfo();
     const flash = flashFrom(ctx);
+    const windowState = updateWindowState(getUpdateWindow());
     const body = h`
       ${tabs([{ key: 'panel', label: 'Panel' }, { key: 'os', label: 'Pakiety OS' }], tab, { base: A })}
       ${flash ? alert(flash.message, flash.type) : ''}
+      ${windowCard(ctx, windowState)}
       ${tab === 'panel' ? h`
         ${info.pending?.length ? alert(`Aktualizacja oczekuje na finalizację po restarcie: ${info.pending.map((entry) => `job #${entry.jobId} (${entry.phase})`).join(', ')}.`, 'warn') : ''}
         ${buildCard(info)}
         ${keysCard()}
         ${card('Aktualizacja panelu', h`
+          ${windowState.enabled && !windowState.open ? alert(windowState.label + '. Użyj wymuszenia tylko w zaplanowanym nadzwyczajnym przypadku.', 'warn') : ''}
           <p class="small muted">Cykl: podpisany manifest → SHA-256 → zgodność → backup plików i bazy → staging → zależności → migracje → restart → smoke test → commit/rollback. Restart jest wykonywany automatycznie przez usługę systemd albo pomocnik procesu; nie ma potrzeby ręcznego <code>systemctl restart</code>.</p>
           <div class="row mt-18">
             <form method="post" action="${A}/check" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-primary" type="submit">Sprawdź aktualizacje</button></form>
@@ -199,8 +226,16 @@ export function register(router) {
     return page(ctx, { title: 'Update Center', subtitle: 'Podpisane aktualizacje panelu i pakiety systemowe', body, wide: true });
   });
 
+  router.post(`${A}/window`, (ctx) => {
+    const result = normalizeUpdateWindow(ctx.body);
+    if (!result.ok) return ctx.redirect(`${A}?flash=${encodeURIComponent(result.error)}&type=error`);
+    setSetting('update_window', JSON.stringify(result.value));
+    return ctx.redirect(`${A}?flash=${encodeURIComponent('Okno serwisowe zapisane')}`);
+  });
+
   router.post(`${A}/check`, async (ctx) => {
     const r = await checkPanel();
+    const windowState = updateWindowState(getUpdateWindow());
     if (!r.ok) return ctx.redirect(`${A}?flash=${encodeURIComponent(r.error)}&type=error`);
     const body = h`
       ${card('Wynik sprawdzania', h`${kvList([
@@ -214,7 +249,7 @@ export function register(router) {
       ${r.verification && !r.verification.ok ? alert(r.verification.error, 'error') : ''}
       ${r.compatibility?.errors?.length ? alert(r.compatibility.errors.join('; '), 'error') : ''}
       ${r.notes ? h`<pre class="code-block small mt-12">${String(r.notes).slice(0, 4000)}</pre>` : ''}
-      <div class="row mt-18"><a class="btn btn-primary" href="${A}">Wróć</a>${r.canApply && r.update ? h`<form method="post" action="${A}/panel/apply" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-danger" type="submit" data-confirm="Zastosować podpisane wydanie ${r.latest}? Zostanie wykonany backup, restart i smoke test; przy błędzie nastąpi automatyczny rollback.">Zastosuj ${r.latest}</button></form>` : ''}</div>`)}`;
+      <div class="row mt-18"><a class="btn btn-primary" href="${A}">Wróć</a>${r.canApply && r.update && windowState.open ? h`<form method="post" action="${A}/panel/apply" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-danger" type="submit" data-confirm="Zastosować podpisane wydanie ${r.latest}? Zostanie wykonany backup, restart i smoke test; przy błędzie nastąpi automatyczny rollback.">Zastosuj ${r.latest}</button></form>` : r.canApply && r.update ? h`<form method="post" action="${A}/panel/apply" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="force" value="1"><button class="btn btn-danger" type="submit" data-confirm="Okno serwisowe jest zamknięte. Wymusić aktualizację teraz?">Wymuś aktualizację ${r.latest}</button></form>` : ''}</div>`)}`;
     return page(ctx, { title: 'Aktualizacje panelu', subtitle: r.latest, body });
   });
 
@@ -225,6 +260,10 @@ export function register(router) {
   });
 
   router.post(`${A}/panel/apply`, async (ctx) => {
+    const windowState = updateWindowState(getUpdateWindow());
+    if (windowState.enabled && !windowState.open && String(ctx.body.force || '') !== '1') {
+      return ctx.redirect(`${A}?flash=${encodeURIComponent(windowState.label)}&type=error`);
+    }
     const r = await stagePanelUpdate({ apply: true, actor: ctx.user.username });
     if (!r.ok) return ctx.redirect(`${A}?flash=${encodeURIComponent(r.error)}&type=error`);
     return ctx.redirect(`${A}/jobs/${r.jobId}?flash=${encodeURIComponent('Aktualizacja uruchomiona jako zadanie trwałe; restart nastąpi automatycznie.')}`);

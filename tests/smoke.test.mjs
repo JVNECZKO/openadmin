@@ -2269,3 +2269,22 @@ test('streaming upload endpoint accepts raw bytes and reports progress metadata'
   assert.equal(json.ok, true);
   assert.equal(json.size, body.length);
 });
+
+test('update center persists the maintenance window', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/updates-center', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Okno serwisowe/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const saved = await fetch(base + '/admin/updates-center/window', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, enabled: '1', start: '02:15', end: '03:45', timezone: 'Europe/Warsaw' }).toString(),
+  });
+  assert.equal(saved.status, 302);
+  const setting = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'update_window'").value);
+  assert.deepEqual(setting, { enabled: true, start: '02:15', end: '03:45', timezone: 'Europe/Warsaw' });
+  const reset = await fetch(base + '/admin/updates-center/window', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, enabled: '0', start: '02:15', end: '03:45', timezone: 'Europe/Warsaw' }).toString(),
+  });
+  assert.equal(reset.status, 302);
+});
