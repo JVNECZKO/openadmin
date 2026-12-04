@@ -110,6 +110,23 @@ export function encryptPushPayload({ uaPublic, authSecret, payload, padding = 0 
   return Buffer.concat([salt, header, asPublic, ciphertext]);
 }
 
+export function pushPreferences(userId) {
+  try { return { criticalOnly: true, ...(JSON.parse(setting(`push_pref:${userId}`, '') || '{}')) }; }
+  catch { return { criticalOnly: true }; }
+}
+
+export function shouldPush(userId, level) {
+  if (!pushSubscriptions(userId).length) return false;
+  if (['warn', 'danger'].includes(String(level))) return true;
+  return pushPreferences(userId).criticalOnly === false;
+}
+
+export function savePushPreferences(userId, input = {}) {
+  const criticalOnly = input.criticalOnly !== false && input.criticalOnly !== '0';
+  setSetting(`push_pref:${userId}`, JSON.stringify({ criticalOnly }));
+  return { ok: true, criticalOnly };
+}
+
 export async function sendPushToUser(userId, payload, { fetchImpl = safeFetch } = {}) {
   const subscriptions = pushSubscriptions(userId);
   if (!subscriptions.length) return { ok: true, sent: 0 };

@@ -11,6 +11,10 @@ The PWA can receive system notifications for in-app notification events.
 
 ## Delivery
 
+By default only `warn`/`danger` notifications are pushed; the user can opt into
+info/ok push from the preferences card. **Wyślij test push** exercises the full
+VAPID/encryption/endpoint path.
+
 `addNotification()` fire-and-forgets a push to every subscription of the user.
 The worker shows the title/body and opens the notification link on click.
 
