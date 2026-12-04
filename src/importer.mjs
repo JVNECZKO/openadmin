@@ -204,7 +204,7 @@ export function importArchive({ filePath, targetUsername, skipDb = false }) {
   if (!kind.ok) return kind;
   const extracted = extractArchive(filePath);
   if (!extracted.ok) return extracted;
-  const report = { ok: true, kind: kind.kind, domains: [], files: 0, dns: 0, databases: [], skipped: [] };
+  const report = { ok: true, kind: kind.kind, domains: [], createdDomains: [], createdDatabases: [], files: 0, dns: 0, databases: [], skipped: [] };
   try {
     const info = analyze(extracted.dir);
     const home = userHome(user.username);
@@ -219,6 +219,7 @@ export function importArchive({ filePath, targetUsername, skipDb = false }) {
                        VALUES(?,?,?,?,?,?,?,?,?,?)`, user.id, user.username, zone.domain,
         `${home}/domains/${zone.domain}/public_html`, '8.2', 0, 'active', 0, get("SELECT value FROM settings WHERE key='server_ip'")?.value || '127.0.0.1', nowIso());
         createZone(r.lastInsertRowid, zone.domain);
+        report.createdDomains.push(zone.domain);
         d = get('SELECT * FROM domains WHERE id = ?', r.lastInsertRowid);
       }
       const records = parseZone(fs.readFileSync(zone.file, 'utf8'));
@@ -268,6 +269,7 @@ export function importArchive({ filePath, targetUsername, skipDb = false }) {
             user.id, dbName, dbName, hashPassword(dbPass), encryptSecret(dbPass), 0, nowIso());
         }
         report.databases.push(dbName);
+        report.createdDatabases.push(dbName);
       }
     } else if (info.sqlFiles.length) report.skipped.push(`${info.sqlFiles.length} baz (pominięto)`);
     spawnSync('chown', ['-R', '--', `${user.username}:${user.username}`, home], { encoding: 'utf8', timeout: 120000 });

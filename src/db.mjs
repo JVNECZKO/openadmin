@@ -211,6 +211,23 @@ CREATE TABLE IF NOT EXISTS backups (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS migration_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor TEXT NOT NULL,
+  target TEXT NOT NULL,
+  source_label TEXT,
+  archive_path TEXT,
+  snapshot_path TEXT,
+  home_existed INTEGER NOT NULL DEFAULT 0,
+  pre_dns TEXT,
+  created_domains TEXT,
+  created_databases TEXT,
+  report TEXT,
+  status TEXT NOT NULL DEFAULT 'completed',
+  created_at TEXT NOT NULL,
+  rolled_back_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS tickets (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

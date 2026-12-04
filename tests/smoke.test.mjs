@@ -2302,3 +2302,38 @@ test('admin capacity forecast renders and sends a weekly digest notification', a
   assert.equal(sent.status, 302);
   assert.ok(db.get("SELECT id FROM notifications WHERE title = 'Tygodniowy raport pojemności' ORDER BY id DESC LIMIT 1"));
 });
+
+test('migration rollback restores DNS and removes domains created by the import', async () => {
+  const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const user = db.run("INSERT INTO users(username,password,email,level,owner,package,created_at) VALUES(?,?,?,?,?,?,?)",
+    `rollback${suffix}`, db.hashPassword('demo'), `rollback${suffix}@example.test`, 'user', null, 'default', db.nowIso());
+  const userId = Number(user.lastInsertRowid);
+  const existing = db.run('INSERT INTO domains(user_id,username,name,docroot,created_at) VALUES(?,?,?,?,?)',
+    userId, `rollback${suffix}`, `existing-${suffix}.example`, `/home/rollback${suffix}/domains/existing-${suffix}.example/public_html`, db.nowIso());
+  const existingId = Number(existing.lastInsertRowid);
+  db.run('INSERT INTO dns_records(domain_id,name,type,value,ttl) VALUES(?,?,?,?,?)', existingId, '@', 'TXT', 'v=original', 3600);
+  const created = db.run('INSERT INTO domains(user_id,username,name,docroot,created_at) VALUES(?,?,?,?,?)',
+    userId, `rollback${suffix}`, `created-${suffix}.example`, `/home/rollback${suffix}/domains/created-${suffix}.example/public_html`, db.nowIso());
+  const createdId = Number(created.lastInsertRowid);
+  db.run('INSERT INTO dns_records(domain_id,name,type,value,ttl) VALUES(?,?,?,?,?)', createdId, '@', 'A', '127.0.0.1', 3600);
+  // Simulate an import that replaced the existing DNS and created a new domain.
+  db.run('DELETE FROM dns_records WHERE domain_id = ?', existingId);
+  db.run('INSERT INTO dns_records(domain_id,name,type,value,ttl) VALUES(?,?,?,?,?)', existingId, '@', 'TXT', 'v=imported', 3600);
+  const preDns = JSON.stringify([{ id: existingId, name: `existing-${suffix}.example`, records: [{ name: '@', type: 'TXT', value: 'v=original', priority: null, ttl: 3600 }] }]);
+  const runId = Number(db.run(`INSERT INTO migration_runs(actor,target,source_label,snapshot_path,home_existed,pre_dns,created_domains,created_databases,report,status,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`, 'admin', `rollback${suffix}`, 'test', '', 0, preDns, JSON.stringify([`created-${suffix}.example`]), '[]', '{}', 'completed', db.nowIso()).lastInsertRowid);
+
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/import', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /URL backupu na starym serwerze/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const rolled = await fetch(base + `/admin/import/rollback/${runId}`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(rolled.status, 302);
+  assert.equal(db.get('SELECT id FROM domains WHERE id = ?', createdId), null);
+  const values = db.all('SELECT value FROM dns_records WHERE domain_id = ?', existingId).map((row) => row.value);
+  assert.equal(values.includes('v=original'), true);
+  assert.equal(values.includes('v=imported'), false);
+});
