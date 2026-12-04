@@ -1,5 +1,6 @@
 // Administrator Mail Operations Center.
 import { all, get } from '../db.mjs';
+import { config } from '../config.mjs';
 import { html as h, formatDate, formatBytes } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, btn, badge, alert, emptyState, kvList, form, field, tabs, statCard } from '../ui/components.mjs';
@@ -8,7 +9,7 @@ import {
   mailOverview, queueList, queueAction, syncMailEvents, diagnose,
   listEvents, listFilters, addFilter, removeFilter, listRoutes, saveRoute,
   listRemoteSmtp, saveRemoteSmtp, testRemoteSmtp, activateRemoteSmtp,
-  mailSettings, saveMailSettings, applyEximSettings, blacklist, addBlacklist,
+  mailSettings, saveMailSettings, applyEximSettings, blacklist, addBlacklist, recordMailAuth, mailAuthHistory,
   removeBlacklist, greylistingSupport, eximBin, applyRouting,
 } from '../mailops.mjs';
 import { listCountries, addCountry, removeCountry, geoipSupport } from '../countryfilter.mjs';
@@ -74,6 +75,18 @@ export function register(router) {
           <button class="btn btn-primary" type="submit">Sprawdź dostarczalność</button></form>
         <p class="small muted mt-12">MX, SPF, DKIM, DMARC, skrzynka, porty IMAP/SMTP oraz RBL publicznego IP. Otrzymasz wynik, przyczyny i konkretne poprawki.</p>
         ${kvList([['Strefy RBL', cfg.rbl.join(', ') || 'brak skonfigurowanych'], ['Tryb', config.provider === 'linux' ? 'produkcyjny' : 'sandbox — RBL pominięte']])}`);
+      const history = mailAuthHistory(String(ctx.query.domain || '').trim(), 20);
+      if (history.length) body += card('Historia dostarczalności', table({
+        columns: [
+          { label: 'Domena', key: 'domain' },
+          { label: 'Wynik', render: (row) => h`<strong>${row.score}%</strong> ${badge(row.grade || '', row.score >= 85 ? 'ok' : row.score >= 60 ? 'warn' : 'danger')}` },
+          { label: 'SPF', render: (row) => badge(row.spf ? 'OK' : 'brak', row.spf ? 'ok' : 'warn') },
+          { label: 'DKIM', render: (row) => badge(row.dkim ? 'OK' : 'brak', row.dkim ? 'ok' : 'warn') },
+          { label: 'DMARC', render: (row) => badge(row.dmarc ? 'OK' : 'brak', row.dmarc ? 'ok' : 'warn') },
+          { label: 'Czas', render: (row) => formatDate(row.checked_at, { time: true }) },
+        ],
+        rows: history,
+      }), { padded: false, sub: 'Ostatnie 20 pomiarów' });
     }
 
     if (t === 'queue') {
@@ -234,6 +247,8 @@ export function register(router) {
   router.post(`${A}/diagnose`, async (ctx) => {
     const result = await diagnose(ctx.body.address);
     if (!result.ok) return ctx.redirect(`${A}?tab=diagnose&flash=${encodeURIComponent(result.error)}&type=error`);
+    recordMailAuth(result);
+    const history = mailAuthHistory(result.email.split('@')[1], 10);
     const body = h`
       ${card(`Dostarczalność · ${result.email}`, h`
         <div class="spread mb-12"><strong>Wynik: ${result.score}% · ${result.grade}</strong>${badge(result.grade, result.score >= 85 ? 'ok' : result.score >= 60 ? 'warn' : 'danger')}</div>
@@ -242,7 +257,8 @@ export function register(router) {
           ${c.skipped ? badge('pominięto', 'muted') : badge(c.ok ? 'OK' : 'problem', c.ok ? 'ok' : 'warn')}
         </div>`)}</div>
         ${result.recommendations?.length ? h`<div class="alert alert-warn mt-18"><strong>Co poprawić</strong><ul class="u-m0">${result.recommendations.map((item) => h`<li>${item}</li>`)}</ul></div>` : ''}
-        <div class="row mt-18"><a class="btn btn-primary" href="${A}?tab=diagnose">Kolejny adres</a><a class="btn btn-secondary" href="${A}?tab=events">Raporty</a></div>`)}`;
+        <div class="row mt-18"><a class="btn btn-primary" href="${A}?tab=diagnose">Kolejny adres</a><a class="btn btn-secondary" href="${A}?tab=events">Raporty</a></div>`)}
+      ${history.length ? card('Poprzednie pomiary', table({ columns: [{ label: 'Czas', render: (row) => formatDate(row.checked_at, { time: true }) }, { label: 'Wynik', render: (row) => `${row.score}%` }, { label: 'SPF/DKIM/DMARC', render: (row) => `${row.spf ? '✓' : '×'} / ${row.dkim ? '✓' : '×'} / ${row.dmarc ? '✓' : '×'}` }], rows: history })) : ''}`;
     return page(ctx, { title: 'Centrum dostarczalności', subtitle: result.email, body });
   });
   router.post(`${A}/queue/:id/:action`, (ctx) => {

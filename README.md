@@ -221,6 +221,7 @@ OpenAdmin reports what it cannot do instead of faking it:
   updates, and serialized URLs in existing content are not rewritten.
 - **Site audit** is static HTML/transport analysis, not Lighthouse and not real
   Core Web Vitals (see `docs/SITE-AUDIT.md`).
+- **Mail deliverability history** — stored SPF/DKIM/DMARC snapshots and trend.
 - **Update health watchdog** — one-hour rollback window after a panel update.
 - **Maintenance mode** — scheduled 503 window with admin bypass and public health/status.
 - **Domain transfer readiness** — RDAP status, lock detection and a safe checklist.
@@ -384,7 +385,7 @@ dependencies; the test suite is plain <code>node --test</code>.
 
     node --test tests/*.test.mjs
 
-The suite is **409/409 passing** locally and on the Debian container (Node 22,
+The suite is **410/410 passing** locally and on the Debian container (Node 22,
 no npm dependencies).
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.

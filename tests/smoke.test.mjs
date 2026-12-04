@@ -2798,3 +2798,12 @@ test('maintenance mode blocks users but keeps admin, health and public status', 
   assert.equal(disable.status, 302);
   assert.equal((await fetch(base + '/user', { headers: { Cookie: userCookie } })).status, 200);
 });
+
+test('mail deliverability tab shows stored authentication history', async () => {
+  db.run('INSERT INTO mail_auth_history(domain,score,grade,spf,dkim,dmarc,checked_at) VALUES(?,?,?,?,?,?,?)', 'example.com', 88, 'dobra', 1, 1, 0, db.nowIso());
+  const cookie = await loginAs('demoadmin');
+  const html = await (await fetch(base + '/admin/mail?tab=diagnose', { headers: { Cookie: cookie } })).text();
+  assert.match(html, /Historia dostarczalności/);
+  assert.match(html, /88%/);
+  assert.match(html, /example\.com/);
+});

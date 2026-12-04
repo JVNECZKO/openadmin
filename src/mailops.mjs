@@ -244,6 +244,20 @@ function port(host, p, timeout = 2500) {
  * Assess SPF, DKIM and DMARC from already-resolved TXT records. Keeping this
  * pure makes the deliverability rules testable without DNS or a live server.
  */
+export function recordMailAuth(result) {
+  if (!result?.ok || !result.email) return null;
+  const domain = String(result.email).split('@')[1];
+  const byId = Object.fromEntries((result.checks || []).map((check) => [check.id, check]));
+  const r = run('INSERT INTO mail_auth_history(domain,score,grade,spf,dkim,dmarc,checked_at) VALUES(?,?,?,?,?,?,?)',
+    domain, Number(result.score) || 0, String(result.grade || ''), byId.spf?.ok ? 1 : 0, byId.dkim?.ok ? 1 : 0, byId.dmarc?.ok ? 1 : 0, nowIso());
+  return Number(r.lastInsertRowid);
+}
+
+export function mailAuthHistory(domain, limit = 20) {
+  if (!domain) return all('SELECT * FROM mail_auth_history ORDER BY id DESC LIMIT ?', Math.max(1, Math.min(100, Number(limit) || 20)));
+  return all('SELECT * FROM mail_auth_history WHERE domain = ? ORDER BY id DESC LIMIT ?', String(domain), Math.max(1, Math.min(100, Number(limit) || 20)));
+}
+
 export function assessMailAuthentication(domain, { spfRecords = [], dkimRecords = [], dmarcRecords = [] } = {}) {
   const checks = [];
   const recommendations = [];
