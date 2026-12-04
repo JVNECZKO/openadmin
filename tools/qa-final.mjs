@@ -683,13 +683,13 @@ const CRITICAL = {
   user: [
     '/user', '/user/domains', '/user/domains/create', '/user/email', '/user/email/new',
     '/user/databases', '/user/databases/create', '/user/files', '/user/statistics', '/user/app-catalog',
-    '/user/backups', '/user/wordpress', '/user/start', '/user/dns', '/user/login-keys', '/user/password', '/user/websites/new', '/user/help', '/portal', '/help',
+    '/user/backups', '/user/wordpress', '/user/start', '/user/site-audit', '/user/dns', '/user/login-keys', '/user/password', '/user/websites/new', '/user/help', '/portal', '/help',
   ],
 };
 const SHOT_ROUTES = new Set([
   '/admin', '/admin/users/create', '/admin/users/quick', '/admin/settings', '/admin/security', '/admin/health', '/admin/backup-center',
   '/admin/automation', '/admin/usage-forecast', '/admin/import', '/admin/dns-import', '/admin/audit-export', '/admin/web-apps', '/reseller', '/reseller/users/create', '/reseller/users/quick', '/reseller/domains',
-  '/reseller/packages/create', '/reseller/billing', '/reseller/team', '/user', '/user/app-catalog', '/user/wordpress', '/user/start', '/user/passkeys', '/user/email', '/user/email/new', '/portal',
+  '/reseller/packages/create', '/reseller/billing', '/reseller/team', '/user', '/user/app-catalog', '/user/wordpress', '/user/start', '/user/site-audit', '/user/passkeys', '/user/email', '/user/email/new', '/portal',
   '/user/databases/create', '/user/files', '/user/statistics', '/user/domains/create', '/help', '/login',
 ]);
 const AXE_ROUTES = new Set([

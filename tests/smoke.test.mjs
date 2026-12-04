@@ -2462,3 +2462,13 @@ test('admin audit explorer exports JSONL and validates webhook URLs', async () =
   const text = await file.text();
   assert.ok(text.split('\n').filter(Boolean).length >= 1);
 });
+
+test('user site audit page renders a scoped domain form', async () => {
+  const cookie = await loginAs('demouser');
+  const res = await fetch(base + '/user/site-audit', { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Audyt strony/);
+  assert.match(html, /Uruchom audyt/);
+  assert.match(html, /example\.com/);
+});

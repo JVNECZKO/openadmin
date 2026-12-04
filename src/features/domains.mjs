@@ -70,6 +70,7 @@ export function userDomains(ctx) {
         { label: 'Edytuj', href: (r) => `/user/domains/${r.id}/edit`, icon: 'edit' },
         { label: 'Otwórz', href: (r) => `http://${r.name}/`, icon: 'globe' },
         { label: 'Logi', href: (r) => `/user/domains/${r.id}/logs`, icon: 'file' },
+        { label: 'Audyt', href: (r) => `/user/site-audit?domain=${encodeURIComponent(r.name)}`, icon: 'chart' },
         { label: 'Usuń', href: '#', icon: 'trash', danger: true, form: (r) => `/user/domains/${r.id}/delete`, confirm: 'Usunąć domenę wraz ze strefą DNS, pocztą i bazami?', icon: 'trash' },
       ],
       empty: 'No domains yet. Add your first domain to get started.',
