@@ -40,6 +40,7 @@ import { register as registerDnsCluster } from '../features/dns-cluster.mjs';
 import { register as registerRegistrar } from '../features/registrar.mjs';
 import { register as registerSso } from '../features/sso.mjs';
 import { register as registerUsageAlerts } from '../features/usage-alerts.mjs';
+import { register as registerMaintenance } from '../features/maintenance.mjs';
 import { register as registerHealth } from '../features/health.mjs';
 import { register as registerImporter } from '../features/importer.mjs';
 import { register as registerSecurityCenter } from '../features/security-center.mjs';
@@ -214,6 +215,7 @@ export function registerAdminRoutes(router) {
   registerRegistrar(router);
   registerSso(router);
   registerUsageAlerts(router);
+  registerMaintenance(router);
   registerWebServer(router);
   registerMariaDb(router);
   registerApps(router);

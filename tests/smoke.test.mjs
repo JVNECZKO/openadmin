@@ -2774,3 +2774,27 @@ test('domain transfer readiness page lists owned domains and checklist', async (
   assert.match(html, /example\.com/);
   assert.match(html, /Sprawdź status RDAP/);
 });
+
+test('maintenance mode blocks users but keeps admin, health and public status', async () => {
+  const adminCookie = await loginAs('demoadmin');
+  const adminPage = await (await fetch(base + '/admin/maintenance', { headers: { Cookie: adminCookie } })).text();
+  const csrf = adminPage.match(/name="_csrf" value="([^"]+)"/)[1];
+  const enable = await fetch(base + '/admin/maintenance', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: adminCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, enabled: '1', message: 'Prace serwisowe test', allow_admin: '1' }).toString(),
+  });
+  assert.equal(enable.status, 302);
+  const userCookie = await loginAs('demouser');
+  const blocked = await fetch(base + '/user', { headers: { Cookie: userCookie } });
+  assert.equal(blocked.status, 503);
+  assert.match(await blocked.text(), /Prace serwisowe/);
+  assert.equal((await fetch(base + '/healthz')).status, 200);
+  assert.equal((await fetch(base + '/status')).status, 200);
+  assert.equal((await fetch(base + '/admin', { headers: { Cookie: adminCookie } })).status, 200);
+  const disable = await fetch(base + '/admin/maintenance/off', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: adminCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(disable.status, 302);
+  assert.equal((await fetch(base + '/user', { headers: { Cookie: userCookie } })).status, 200);
+});

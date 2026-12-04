@@ -13,6 +13,8 @@ import { getSession, serializeCookie, clearCookie, cookieName, capabilities, req
 import { parseCookies, parseForm, LEVELS } from './util.mjs';
 import { sendHtml, sendJson, redirect } from './ui/respond.mjs';
 import { renderLogin, renderError } from './ui/layout.mjs';
+import { maintenanceState, isAdminBypass } from './maintenance.mjs';
+import { maintenancePage } from './features/maintenance.mjs';
 import { registerAuthRoutes } from './routes/auth.mjs';
 import { register as registerPwa } from './features/pwa.mjs';
 import { register as registerStatusPage } from './features/status-page.mjs';
@@ -191,6 +193,16 @@ export async function handle(req, res) {
       const found = getSession(token);
       if (found) { session = found.session; user = found.user; }
       else res.setHeader('Set-Cookie', clearCookie());
+    }
+
+    // Planned maintenance keeps the login, public status and health endpoints
+    // reachable; administrators can sign in and turn it off.
+    const maintenance = maintenanceState();
+    if (maintenance.enabled && !isAdminBypass(user)) {
+      const publicDuringMaintenance = pathname === '/login' || pathname.startsWith('/login/') || pathname === '/logout'
+        || pathname === '/status' || pathname === '/status.json' || pathname === '/healthz'
+        || pathname === '/manifest.webmanifest' || pathname === '/sw.js' || pathname === '/offline';
+      if (!publicDuringMaintenance) return sendHtml(res, maintenancePage(), 503);
     }
 
     // SEC-012: bundled PHP applications are only reachable after the panel
