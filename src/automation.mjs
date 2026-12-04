@@ -45,6 +45,10 @@ export const AUTOMATION_JOBS = [
     description: 'Sends new audit_log rows to the configured signed SIEM webhook.',
   },
   {
+    key: 'usage.alerts', label: 'Usage threshold alerts', interval_seconds: 300, initialDelaySeconds: 210,
+    description: 'Checks disk/bandwidth/mailbox thresholds and notifies accounts (24h dedupe).',
+  },
+  {
     key: 'status.check', label: 'Public status checks', interval_seconds: 300, initialDelaySeconds: 240,
     description: 'Probes panel/web/DNS/mail/database availability and records 30-day uptime.',
   },
@@ -558,6 +562,16 @@ async function jobAuditForward() {
   }
 }
 
+async function jobUsageAlerts() {
+  try {
+    const { runUsageAlerts } = await import('./usagealerts.mjs');
+    const result = await runUsageAlerts();
+    return { status: 'ok', output: `checked ${result.checked}, sent ${result.sent}`, observation: String(result.sent) };
+  } catch (error) {
+    return { status: 'error', output: `Usage alerts failed: ${error.message}`, error: error.message };
+  }
+}
+
 async function jobStatusCheck() {
   try {
     const { runStatusCheck } = await import('./statuspage.mjs');
@@ -597,6 +611,7 @@ const HANDLERS = {
   'disk.check': jobDiskCheck,
   'domains.renewal': jobDomainsRenewal,
   'audit.forward': jobAuditForward,
+  'usage.alerts': jobUsageAlerts,
   'status.check': jobStatusCheck,
   'audit.retain': jobAuditRetain,
   'dns.health': jobDnsHealth,

@@ -2744,3 +2744,22 @@ test('admin SSO configuration enables the login button without echoing the secre
   assert.equal(callback.status, 302);
   assert.match(callback.headers.get('location') || '', /error=/);
 });
+
+test('admin usage alert thresholds save and run', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/usage-alerts', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Alerty progowe/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const saved = await fetch(base + '/admin/usage-alerts', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, disk: '80', bandwidth: '90', mailbox: '75' }).toString(),
+  });
+  assert.equal(saved.status, 302);
+  assert.equal(JSON.parse(db.get("SELECT value FROM settings WHERE key = 'usage_alert_thresholds'").value).disk, 80);
+  const run = await fetch(base + '/admin/usage-alerts/run', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(run.status, 302);
+  assert.match(run.headers.get('location') || '', /Sprawdzono/);
+});

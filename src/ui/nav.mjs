@@ -186,6 +186,7 @@ export function navFor(level, caps = {}, opts = {}) {
       U('a-registrar', 'Rejestrator', '/admin/registrar', 'globe'),
       U('a-status', 'Status publiczny', '/admin/status', 'monitor'),
       U('a-sso', 'SSO / OIDC', '/admin/sso', 'lock'),
+      U('a-usage-alerts', 'Alerty progowe', '/admin/usage-alerts', 'alert'),
       U('a-audit-export', 'Audyt i SIEM', '/admin/audit-export', 'shield'),
       U('a-ns', 'Name Servers', '/admin/nameservers', 'server'),
       U('a-ssl', 'Certyfikat panelu', '/admin/ssl', 'lock'),
