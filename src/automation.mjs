@@ -45,6 +45,10 @@ export const AUTOMATION_JOBS = [
     description: 'Sends new audit_log rows to the configured signed SIEM webhook.',
   },
   {
+    key: 'audit.retain', label: 'Audit retention', interval_seconds: 86400, initialDelaySeconds: 420,
+    description: 'Deletes audit rows older than the configured retention, bounded by the export watermark.',
+  },
+  {
     key: 'dns.health', label: 'DNS failover health', interval_seconds: 300, initialDelaySeconds: 150,
     description: 'Probes BIND and secondary SOA, records failover readiness and alerts administrators.',
   },
@@ -550,6 +554,16 @@ async function jobAuditForward() {
   }
 }
 
+async function jobAuditRetain() {
+  try {
+    const { purgeOldAudit } = await import('./auditexport.mjs');
+    const result = purgeOldAudit({ apply: true });
+    return { status: 'ok', output: `retention ${result.days}d: deleted ${result.deleted}/${result.count}`, observation: String(result.deleted) };
+  } catch (error) {
+    return { status: 'error', output: `Audit retention failed: ${error.message}`, error: error.message };
+  }
+}
+
 async function jobDnsHealth() {
   try {
     const { checkDnsFailover } = await import('./dnsfailover.mjs');
@@ -569,6 +583,7 @@ const HANDLERS = {
   'disk.check': jobDiskCheck,
   'domains.renewal': jobDomainsRenewal,
   'audit.forward': jobAuditForward,
+  'audit.retain': jobAuditRetain,
   'dns.health': jobDnsHealth,
   'cleanup.tmp': jobCleanupTmp,
 };

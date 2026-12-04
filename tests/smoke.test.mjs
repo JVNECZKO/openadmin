@@ -2461,6 +2461,20 @@ test('admin audit explorer exports JSONL and validates webhook URLs', async () =
   assert.match(file.headers.get('content-disposition') || '', /openadmin-audit-/);
   const text = await file.text();
   assert.ok(text.split('\n').filter(Boolean).length >= 1);
+  assert.match(page, /Replay zakresu do SIEM/);
+  assert.match(page, /Retencja audytu/);
+  const saved = await fetch(base + '/admin/audit-export/retention', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, days: '30' }).toString(),
+  });
+  assert.equal(saved.status, 302);
+  assert.equal(db.get("SELECT value FROM settings WHERE key = 'audit_retention_days'").value, '30');
+  const replay = await fetch(base + '/admin/audit-export/replay', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, from_id: '1', to_id: '10' }).toString(),
+  });
+  assert.equal(replay.status, 302);
+  assert.match(replay.headers.get('location') || '', /flash=/);
 });
 
 test('user site audit page renders a scoped domain form', async () => {

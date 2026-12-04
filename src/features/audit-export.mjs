@@ -4,6 +4,7 @@ import { page } from '../ui/respond.mjs';
 import { card, table, badge, alert, kvList } from '../ui/components.mjs';
 import {
   auditLatestRows, auditJsonl, auditCsv, exportConfig, saveExportConfig, forwardAuditBatch, testAuditWebhook,
+  auditRetentionDays, saveRetentionDays, purgeOldAudit, replayAuditRange, auditReplays,
 } from '../auditexport.mjs';
 
 const A = '/admin/audit-export';
@@ -22,6 +23,8 @@ export function register(router) {
     const f = filters(ctx);
     const rows = auditLatestRows({ ...f, limit: 200 });
     const config = exportConfig();
+    const retention = auditRetentionDays();
+    const replays = auditReplays(5);
     const body = h`
       ${alert('Eksport obejmuje zdarzenia audit_log. Webhook jest podpisywany HMAC-SHA256, jeśli ustawisz sekret; odbiorca powinien sprawdzić nagłówek X-OpenAdmin-Signature.', 'info')}
       ${card('Filtry i eksport', h`<form method="get" action="${A}" class="row">
@@ -54,9 +57,50 @@ export function register(router) {
         <div class="field field-full"><label class="check-field"><input type="checkbox" name="allow_private" value="1" ${config.allow_private ? 'checked' : ''}> <span>Zezwól na prywatny adres SIEM (np. 10.x) — tylko dla zaufanej sieci</span></label></div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz webhook</button><button class="btn btn-secondary" type="submit" formaction="${A}/test">Wyślij test</button><button class="btn btn-secondary" type="submit" formaction="${A}/forward">Wyślij teraz</button></div>
       </form>`, { sub: config.enabled ? 'eksport włączony' : 'eksport wyłączony' })}
+      ${card('Replay zakresu do SIEM', h`<form method="post" action="${A}/replay" class="oa-form">
+        <input type="hidden" name="_csrf" value="${ctx.csrf}">
+        <div class="form-grid">
+          <div class="field"><label class="field-label" for="replay-from">Od ID</label><input id="replay-from" name="from_id" type="number" min="1" required></div>
+          <div class="field"><label class="field-label" for="replay-to">Do ID (maks. 1000)</label><input id="replay-to" name="to_id" type="number" min="1" required></div>
+        </div>
+        <p class="small muted">Każda partia ma unikalny <code>X-OpenAdmin-Batch</code>; SIEM powinien deduplikować po nim. Replay nie przesuwa kursora eksportu.</p>
+        <div class="form-actions"><button class="btn btn-secondary" type="submit">Wyślij zakres</button></div>
+      </form>`, { sub: config.enabled ? 'Webhook aktywny' : 'Najpierw włącz webhook' })}
+      ${card('Retencja audytu', h`<form method="post" action="${A}/retention" class="oa-form">
+        <input type="hidden" name="_csrf" value="${ctx.csrf}">
+        <div class="form-grid"><div class="field"><label class="field-label" for="retention-days">Dni retencji</label><input id="retention-days" name="days" type="number" min="7" max="3650" value="${retention}" required></div></div>
+        <p class="small muted">Usuwane są tylko zdarzenia starsze niż limit i nie późniejsze niż kursor eksportu. Job <code>audit.retain</code> wykonuje to codziennie.</p>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz retencję</button><button class="btn btn-secondary" type="submit" formaction="${A}/retention/purge">Wyczyść teraz</button></div>
+      </form>`, { sub: `retencja ${retention} dni` })}
+      ${replays.length ? card('Ostatnie replaye', table({
+        columns: [
+          { label: 'Batch', render: (r) => h`<span class="cell-mono small">${r.batch_id.slice(0, 8)}…</span>` },
+          { label: 'Zakres', render: (r) => `${r.from_id}–${r.to_id}` },
+          { label: 'Liczba', key: 'count' },
+          { label: 'Status', render: (r) => badge(r.status, r.status === 'sent' ? 'ok' : 'danger') },
+          { label: 'Czas', render: (r) => formatDate(r.created_at, { time: true }) },
+        ],
+        rows: replays,
+        empty: 'Brak replayów.',
+      }), { padded: false }) : ''}
       ${card('Stan eksportu', kvList([['Ostatni kursor', String(ctx.query.cursor || '') || '—'], ['Format', 'NDJSON / JSON Lines'], ['Podpis', config.secret_set ? 'HMAC-SHA256' : 'brak sekretu'], ['Zakres', 'wszystkie zdarzenia audit_log']]))}
     `;
     return page(ctx, { title: 'Audyt i SIEM', subtitle: 'Eksport zdarzeń bezpieczeństwa', body, wide: true });
+  });
+
+  router.post(`${A}/retention`, (ctx) => {
+    const result = saveRetentionDays(ctx.body.days, ctx.user.username);
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(result.ok ? `Retencja ${result.days} dni zapisana` : result.error)}${result.ok ? '' : '&type=error'}`);
+  });
+
+  router.post(`${A}/retention/purge`, (ctx) => {
+    const result = purgeOldAudit({ apply: true });
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(`Usunięto ${result.deleted} zdarzeń starszych niż ${result.days} dni`)}`);
+  });
+
+  router.post(`${A}/replay`, async (ctx) => {
+    const result = await replayAuditRange({ fromId: ctx.body.from_id, toId: ctx.body.to_id });
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(result.ok ? `Wysłano ${result.count} zdarzeń (batch ${result.batchId.slice(0, 8)}…)` : result.error)}${result.ok ? '' : '&type=error'}`);
   });
 
   router.get(`${A}/download`, (ctx) => {

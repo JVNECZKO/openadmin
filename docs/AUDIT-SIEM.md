@@ -28,6 +28,26 @@ Private SIEM addresses (RFC1918/loopback) are blocked by the outbound policy
 unless the administrator explicitly enables **Zezwól na prywatny adres SIEM**.
 Keep that opt-in limited to a trusted network.
 
+## Replay
+
+Use **Replay zakresu do SIEM** with an explicit `from_id`/`to_id` range of at
+most 1,000 rows. The request is a separate signed batch:
+
+- `X-OpenAdmin-Event: audit.replay`
+- `X-OpenAdmin-Batch: <uuid>` for SIEM-side deduplication
+- `X-OpenAdmin-Signature` when a secret is configured
+
+Replay does not move `audit_export_last_id`. Every attempt is recorded in
+`audit_replays` with batch id, range, count, status and error.
+
+## Retention
+
+**Retencja audytu** accepts 7–3650 days (default 365). The daily job
+`audit.retain` deletes rows older than the cutoff, but never rows later than the
+export watermark (`audit_export_last_id`) when it is set. **Wyczyść teraz** runs
+the same purge immediately. The purge itself writes an `audit.retention.purge`
+event.
+
 ## Delivery limits
 
 - Batches contain up to 200 rows.
