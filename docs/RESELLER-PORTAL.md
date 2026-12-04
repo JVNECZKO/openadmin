@@ -1,0 +1,38 @@
+# Reseller customer portal and invoices
+
+OpenAdmin 1.1.x includes a lightweight white-label portal for reseller
+customers at `/portal`.
+
+## Configure the brand
+
+1. Sign in as a reseller.
+2. Open **Portal i faktury** (`/reseller/billing`).
+3. Set the brand name, logo URL/path, support e-mail, payment instructions and
+   footer. The accent colour is validated as HEX and stored for future themes.
+4. Use **Podgląd portalu** to open the customer view.
+
+Branding is stored per reseller under the `reseller_brand:<username>` setting.
+An unconfigured reseller falls back to the global panel brand.
+
+## Invoices
+
+- The reseller selects one of their own customers, an amount, currency and due
+  date. The server rejects foreign customer IDs.
+- Invoice numbers are generated as `FV/<year>/<random>` and shown in the
+  customer portal with `do zapłaty`, `opłacona` or `zaległa` status.
+- There is no payment gateway in this release. The reseller marks an invoice as
+  paid from the billing table after receiving a transfer.
+- Payment instructions configured in the brand are shown under the invoice list.
+
+## Customer portal
+
+The portal shows:
+
+- active domains with SSL and disk usage,
+- invoices and payment instructions,
+- the customer's tickets and a form that creates a real ticket and first
+  message.
+
+Customers can still open the technical panel from the portal header. Portal
+routes require a normal panel session and CSRF; ticket and invoice operations
+are scoped to the authenticated user and their owning reseller.

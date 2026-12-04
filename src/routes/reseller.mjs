@@ -11,6 +11,7 @@ import { page } from '../ui/respond.mjs';
 import { card, table, btn, badge, alert, emptyState, kvList, progress, statCard, sparkline, pctClass } from '../ui/components.mjs';
 import { icon } from '../ui/icons.mjs';
 import { domainSelect, paginate, pagination } from '../ui/pages/list.mjs';
+import { registerResellerBilling } from '../features/client-portal.mjs';
 import { countForNav, visibleUsers, visibleDomains, canManageUser, domainFor } from '../core/access.mjs';
 import { usersPage, userForm, quickUserForm, createQuickUser, createUser, updateUser, userDetailPage, toggleSuspend, deleteUser, packagesPage, packageForm, savePackage } from '../features/user-admin.mjs';
 import { rebuildZone } from '../dns.mjs';
@@ -989,6 +990,7 @@ function resellerApps(ctx) {
 /* --------------------------------------------------------------- register */
 
 export function registerResellerRoutes(router) {
+  registerResellerBilling(router);
   router.get('/reseller', (ctx) => resellerDashboard(ctx));
   router.get('/reseller/domains', (ctx) => resellerDomains(ctx));
   router.get('/reseller/apps', (ctx) => resellerApps(ctx));

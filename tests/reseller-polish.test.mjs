@@ -393,3 +393,53 @@ test('attacker-controlled ticket subjects are escaped in widgets', async () => {
     db.run('DELETE FROM tickets WHERE id = ?', xssId);
   }
 });
+
+test('reseller white-label portal shows invoices and accepts customer tickets', async () => {
+  const client = insertUser(`portalclient${stamp}`, {
+    level: 'user', owner: 'demoreseller', packageName: 'default', email: `portal${stamp}@example.test`,
+  });
+  const billing = await getPage('/reseller/billing');
+  assert.equal(billing.res.status, 200);
+  assert.match(billing.html, /Portal klienta i faktury/);
+  assert.match(billing.html, /Marka portalu klienta/);
+  const token = csrf(billing.html);
+  const brandName = `DemoCloud ${stamp}`;
+  const branded = await form('/reseller/billing/branding', {
+    _csrf: token, name: brandName, logo: '/assets/favicon.svg', support_email: `help${stamp}@example.test`,
+    payment_instructions: 'Przelew w 7 dni', footer: 'DemoCloud Support', accent: '#0a6daa',
+  }, resellerCookie);
+  assert.equal(branded.status, 302);
+
+  const before = db.get('SELECT COUNT(*) n FROM invoices').n;
+  const invoice = await form('/reseller/billing/invoices', {
+    _csrf: token, user_id: String(client.id), amount: '49.00', currency: 'PLN', due_at: '2030-12-31', note: 'Hosting miesięczny',
+  }, resellerCookie);
+  assert.equal(invoice.status, 302);
+  assert.equal(db.get('SELECT COUNT(*) n FROM invoices').n, before + 1);
+  const row = db.get('SELECT * FROM invoices WHERE user_id = ? ORDER BY id DESC', client.id);
+  assert.equal(row.amount_cents, 4900);
+  assert.equal(row.status, 'unpaid');
+
+  const foreign = await form('/reseller/billing/invoices', {
+    _csrf: token, user_id: String(foreignClient.id), amount: '49.00', currency: 'PLN', due_at: '2030-12-31',
+  }, resellerCookie);
+  assert.equal(foreign.status, 302);
+  assert.equal(db.get('SELECT COUNT(*) n FROM invoices WHERE user_id = ?', foreignClient.id).n, 0);
+
+  const clientCookie = await loginAs(client.username);
+  const portal = await getPage('/portal', clientCookie);
+  assert.equal(portal.res.status, 200);
+  assert.match(portal.html, new RegExp(brandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.match(portal.html, new RegExp(row.number));
+  assert.match(portal.html, /49,00/);
+  assert.match(portal.html, /Przelew w 7 dni/);
+  assert.doesNotMatch(portal.html, /OpenAdmin/);
+  assert.match(portal.html, /name="subject"/);
+
+  const ticket = await form('/portal/tickets', {
+    _csrf: csrf(portal.html), subject: `Portal ticket ${stamp}`, department: 'billing', message: 'Proszę o fakturę.',
+  }, clientCookie);
+  assert.equal(ticket.status, 302);
+  const portalAfter = await getPage('/portal', clientCookie);
+  assert.match(portalAfter.html, new RegExp(`Portal ticket ${stamp}`));
+});

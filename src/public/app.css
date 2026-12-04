@@ -3757,3 +3757,28 @@ form.oa-form[data-wizard] { max-width: 1100px; margin: 0 auto; }
 .password-tools .icon-btn { width: auto; min-width: 0; height: 30px; padding: 0 10px; border-color: var(--border); background: var(--surface); }
 .field-help-link { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 3px; border: 1px solid var(--border-strong); border-radius: 50%; color: var(--muted); font-size: 10px; font-weight: 700; text-decoration: none; vertical-align: middle; }
 .field-help-link:hover { color: var(--brand); border-color: var(--brand); }
+/* White-label customer portal */
+.portal-body { background: var(--bg); }
+.portal-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; max-width: 1120px; margin: 0 auto; padding: 22px 24px; }
+.portal-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; }
+.portal-brand span { display: grid; gap: 2px; }
+.portal-brand small { color: var(--muted); font-size: var(--fs-xs); }
+.portal-logo, .portal-mark { width: 42px; height: 42px; border-radius: 11px; object-fit: contain; display: inline-flex; align-items: center; justify-content: center; background: var(--brand); color: #fff; font-size: 20px; font-weight: 800; }
+.portal-actions { display: flex; gap: 16px; flex-wrap: wrap; }
+.portal-main { max-width: 1120px; margin: 0 auto; padding: 0 24px 48px; display: grid; gap: 20px; }
+.portal-hero { padding: 28px 0 4px; }
+.portal-hero h1 { font-size: clamp(1.6rem, 3vw, 2.4rem); margin: 10px 0; }
+.portal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.portal-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-sm); }
+.portal-card h2 { margin: 0; font-size: var(--fs-lg); }
+.portal-list { display: grid; gap: 2px; }
+.portal-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.portal-row:last-child { border-bottom: 0; }
+.portal-row > div:first-child { display: grid; gap: 3px; min-width: 0; }
+.portal-ticket-form { margin-top: 16px; }
+.portal-footer { max-width: 1120px; margin: 0 auto; padding: 20px 24px 40px; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: var(--fs-sm); border-top: 1px solid var(--border); }
+@media (max-width: 760px) {
+  .portal-header { align-items: flex-start; flex-direction: column; }
+  .portal-grid { grid-template-columns: 1fr; }
+  .portal-row { align-items: flex-start; flex-direction: column; }
+}

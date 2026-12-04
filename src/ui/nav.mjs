@@ -58,6 +58,7 @@ export function navFor(level, caps = {}, opts = {}) {
       U('notifications', 'Powiadomienia', '/user/notifications', 'bell'),
       U('ssh', 'SSH Keys', '/user/ssh-keys', 'terminal', { cap: caps.ssh }),
       U('tickets', 'Tickets', '/user/tickets', 'ticket'),
+      U('portal', 'Portal klienta', '/portal', 'globe'),
     ] },
     { title: 'Advanced', items: [
       U('error-pages', 'Error Pages', '/user/error-pages', 'file'),
@@ -109,6 +110,7 @@ export function navFor(level, caps = {}, opts = {}) {
       U('r-ns', 'Serwery nazw', '/reseller/nameservers', 'server'),
       U('r-backups', 'Kopie zapasowe', '/reseller/backups', 'archive'),
       U('r-tickets', 'Zgłoszenia', '/reseller/tickets', 'ticket'),
+      U('r-billing', 'Portal i faktury', '/reseller/billing', 'archive'),
       U('r-import', 'Import cPanel', '/reseller/cpanel-import', 'download'),
       U('r-passwords', 'Zmiana haseł', '/reseller/passwords', 'key'),
       U('r-message', 'Wiadomość do wszystkich', '/reseller/message-users', 'bell'),
