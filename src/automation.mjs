@@ -41,6 +41,10 @@ export const AUTOMATION_JOBS = [
     description: 'Notifies domain owners before the registrar expiry date.',
   },
   {
+    key: 'audit.forward', label: 'SIEM audit forwarding', interval_seconds: 300, initialDelaySeconds: 90,
+    description: 'Sends new audit_log rows to the configured signed SIEM webhook.',
+  },
+  {
     key: 'backup.daily', label: 'Daily server backup', interval_seconds: 86400, initialDelaySeconds: 60,
     description: 'Creates one server backup per day; reuses the existing backup engine.',
   },
@@ -530,6 +534,18 @@ async function jobDomainsRenewal() {
   };
 }
 
+async function jobAuditForward() {
+  try {
+    const { forwardAuditBatch } = await import('./auditexport.mjs');
+    const result = await forwardAuditBatch();
+    if (!result.ok) return { status: 'warn', output: `SIEM forwarding failed: ${result.error}`, error: result.error };
+    if (result.skipped) return { status: 'skipped', output: 'Audit webhook is not enabled' };
+    return { status: 'ok', output: `Forwarded ${result.count} audit events; cursor ${result.cursor}` };
+  } catch (error) {
+    return { status: 'error', output: `SIEM forwarding unavailable: ${error.message}`, error: error.message };
+  }
+}
+
 const HANDLERS = {
   'backup.daily': jobBackupDaily,
   'backup.prune': jobBackupPrune,
@@ -538,6 +554,7 @@ const HANDLERS = {
   'mail.queue': jobMailQueue,
   'disk.check': jobDiskCheck,
   'domains.renewal': jobDomainsRenewal,
+  'audit.forward': jobAuditForward,
   'cleanup.tmp': jobCleanupTmp,
 };
 

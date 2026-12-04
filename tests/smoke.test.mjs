@@ -2443,3 +2443,22 @@ test('guided first ten minutes creates a real starter page without overwriting',
   assert.equal(second.status, 302);
   assert.match(fs.readFileSync(target, 'utf8'), /Twoja strona jest gotowa/);
 });
+
+test('admin audit explorer exports JSONL and validates webhook URLs', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/audit-export', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Audyt i SIEM/);
+  assert.match(page, /Webhook SIEM/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const bad = await fetch(base + '/admin/audit-export/config', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, url: 'ftp://not-a-webhook', enabled: '1' }).toString(),
+  });
+  assert.equal(bad.status, 302);
+  const file = await fetch(base + '/admin/audit-export/download?format=jsonl', { headers: { Cookie: cookie } });
+  assert.equal(file.status, 200);
+  assert.match(file.headers.get('content-type') || '', /ndjson/);
+  assert.match(file.headers.get('content-disposition') || '', /openadmin-audit-/);
+  const text = await file.text();
+  assert.ok(text.split('\n').filter(Boolean).length >= 1);
+});

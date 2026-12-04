@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { auditJsonl, auditCsv, signAuditPayload } from '../src/auditexport.mjs';
+
+const rows = [
+  { id: 2, actor: 'admin', level: 'admin', action: 'login', target: '', ip: '127.0.0.1', created_at: '2026-12-04T10:00:00Z' },
+  { id: 3, actor: 'reseller', level: 'reseller', action: 'invoice.create', target: 'FV/1', ip: '10.0.0.1', created_at: '2026-12-04T10:01:00Z' },
+];
+
+test('audit export emits stable JSONL and escaped CSV', () => {
+  const lines = auditJsonl(rows).trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.equal(JSON.parse(lines[0]).action, 'login');
+  const csv = auditCsv(rows);
+  assert.match(csv, /^id,actor,level,action,target,ip,created_at/);
+  assert.match(csv, /"invoice\.create"/);
+  assert.match(csv, /"10\.0\.0\.1"/);
+});
+
+test('audit webhook signature is deterministic HMAC-SHA256', () => {
+  const body = auditJsonl(rows);
+  assert.equal(signAuditPayload('secret', body), signAuditPayload('secret', body));
+  assert.notEqual(signAuditPayload('secret', body), signAuditPayload('other', body));
+  assert.match(signAuditPayload('secret', body), /^[a-f0-9]{64}$/);
+});
