@@ -453,3 +453,9 @@ test('site monitoring probes verify the TLS certificate', () => {
   assert.match(probe, /rejectUnauthorized:\s*true/);
   assert.doesNotMatch(probe, /rejectUnauthorized:\s*false/);
 });
+
+test('health HTTP and TLS probes verify certificates', () => {
+  const source = fs.readFileSync(path.join(process.cwd(), 'src/health.mjs'), 'utf8');
+  assert.doesNotMatch(source, /rejectUnauthorized:\s*false/);
+  assert.match(source, /rejectUnauthorized:\s*true/);
+});

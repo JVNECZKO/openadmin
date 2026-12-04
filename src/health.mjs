@@ -79,7 +79,7 @@ export function httpProbe(url, { headers = {}, timeout = 1500, bodyLimit = 4096 
     const request = lib.request(target, {
       method: 'GET',
       timeout,
-      rejectUnauthorized: false,
+      rejectUnauthorized: true,
       headers: { 'User-Agent': 'OpenAdmin-Health/1.0', ...headers },
     }, (response) => {
       let body = '';
@@ -118,7 +118,7 @@ export function tlsProbe(host, port = 443, { servername = null, timeout = 2000 }
       host,
       port,
       servername: servername || undefined,
-      rejectUnauthorized: false,
+      rejectUnauthorized: true,
       timeout,
     }, () => {
       const cert = socket.getPeerCertificate?.() || null;
