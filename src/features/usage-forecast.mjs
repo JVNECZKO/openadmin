@@ -84,6 +84,7 @@ export function register(router) {
       title: 'Tygodniowy raport pojemności',
       body: digestText(rows).slice(0, 1800),
       link: A,
+      event: 'quota',
       dedupeKey: 'capacity.weekly',
       dedupeWindowMs: 6 * 86400000,
     });

@@ -352,6 +352,7 @@ function notifyExhausted(entry) {
       + (entry.fallback ? `Aktywny fallback: ${entry.fallback}. ` : '')
       + 'Sprawdź DNS/port 80 i ponów z kolejki ACME.',
     link,
+    event: 'ssl',
     dedupeKey: `acme-exhausted:${entry.domain}`,
     dedupeWindowMs: 24 * 3600 * 1000,
   });

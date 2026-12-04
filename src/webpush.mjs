@@ -110,21 +110,31 @@ export function encryptPushPayload({ uaPublic, authSecret, payload, padding = 0 
   return Buffer.concat([salt, header, asPublic, ciphertext]);
 }
 
+export const PUSH_EVENTS = ['security', 'billing', 'backup', 'dns', 'ssl', 'quota', 'system', 'general'];
+
 export function pushPreferences(userId) {
-  try { return { criticalOnly: true, ...(JSON.parse(setting(`push_pref:${userId}`, '') || '{}')) }; }
-  catch { return { criticalOnly: true }; }
+  try {
+    const raw = JSON.parse(setting(`push_pref:${userId}`, '') || '{}') || {};
+    const events = {};
+    for (const event of PUSH_EVENTS) events[event] = raw.events?.[event] !== false;
+    return { criticalOnly: raw.criticalOnly !== false, events };
+  } catch { return { criticalOnly: true, events: Object.fromEntries(PUSH_EVENTS.map((event) => [event, true])) }; }
 }
 
-export function shouldPush(userId, level) {
+export function shouldPush(userId, level, event = 'general') {
   if (!pushSubscriptions(userId).length) return false;
+  const prefs = pushPreferences(userId);
+  if (prefs.events?.[event] === false) return false;
   if (['warn', 'danger'].includes(String(level))) return true;
-  return pushPreferences(userId).criticalOnly === false;
+  return prefs.criticalOnly === false;
 }
 
 export function savePushPreferences(userId, input = {}) {
   const criticalOnly = input.criticalOnly !== false && input.criticalOnly !== '0';
-  setSetting(`push_pref:${userId}`, JSON.stringify({ criticalOnly }));
-  return { ok: true, criticalOnly };
+  const events = {};
+  for (const event of PUSH_EVENTS) events[event] = input.events?.[event] !== false;
+  setSetting(`push_pref:${userId}`, JSON.stringify({ criticalOnly, events }));
+  return { ok: true, criticalOnly, events };
 }
 
 export async function sendPushToUser(userId, payload, { fetchImpl = safeFetch } = {}) {

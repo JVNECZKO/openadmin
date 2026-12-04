@@ -847,6 +847,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   title TEXT NOT NULL,
   body TEXT,
   link TEXT,
+  event TEXT NOT NULL DEFAULT 'general',
   read_at TEXT,
   created_at TEXT NOT NULL
 );
@@ -1035,6 +1036,8 @@ export function getDb() {
     const keyCols = db.prepare('PRAGMA table_info(api_keys)').all();
     if (keyCols.length && !keyCols.some((c) => c.name === 'scope_users')) db.exec('ALTER TABLE api_keys ADD COLUMN scope_users TEXT NOT NULL DEFAULT \'[]\'');
     if (keyCols.length && !keyCols.some((c) => c.name === 'actions')) db.exec('ALTER TABLE api_keys ADD COLUMN actions TEXT NOT NULL DEFAULT \'[]\'');
+    const notificationCols = db.prepare('PRAGMA table_info(notifications)').all();
+    if (notificationCols.length && !notificationCols.some((c) => c.name === 'event')) db.exec("ALTER TABLE notifications ADD COLUMN event TEXT NOT NULL DEFAULT 'general'");
     const domainCols = db.prepare('PRAGMA table_info(domains)').all();
     if (domainCols.length) {
       if (!domainCols.some((c) => c.name === 'expires_at')) db.exec('ALTER TABLE domains ADD COLUMN expires_at TEXT');

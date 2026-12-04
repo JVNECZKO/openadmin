@@ -2537,6 +2537,16 @@ test('push settings page renders Web Push controls', async () => {
   assert.match(html, /Powiadomienia push/);
   assert.match(html, /data-push-enable/);
   assert.match(html, /applicationServerKey/);
+  assert.match(html, /event_security/);
+  const csrf = html.match(/name="_csrf" value="([^"]+)"/)[1];
+  const saved = await fetch(base + '/user/push/prefs', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, criticalOnly: '1', event_security: '1' }).toString(),
+  });
+  assert.equal(saved.status, 302);
+  const pref = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'push_pref:4'").value);
+  assert.equal(pref.events.security, true);
+  assert.equal(pref.events.billing, false);
 });
 
 test('API key scope_users limits customer and domain visibility', async () => {

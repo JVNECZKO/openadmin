@@ -2,7 +2,7 @@
 import { html as h } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, alert, kvList, badge } from '../ui/components.mjs';
-import { vapidPublicKey, pushSubscriptions, subscribePush, unsubscribePush, pushPreferences, savePushPreferences, sendPushToUser } from '../webpush.mjs';
+import { vapidPublicKey, pushSubscriptions, subscribePush, unsubscribePush, pushPreferences, savePushPreferences, sendPushToUser, PUSH_EVENTS } from '../webpush.mjs';
 
 const A = '/user/push';
 
@@ -10,14 +10,17 @@ export function register(router) {
   router.get(A, (ctx) => {
     const subscriptions = pushSubscriptions(ctx.user.id);
     const publicKey = vapidPublicKey();
+    const prefs = pushPreferences(ctx.user.id);
+    const eventLabels = { security: 'Bezpieczeństwo', billing: 'Płatności', backup: 'Kopie zapasowe', dns: 'DNS', ssl: 'Certyfikaty SSL', quota: 'Limity i użycie', system: 'System', general: 'Inne' };
     const body = h`
       ${alert('Powiadomienia push działają tylko na HTTPS (lub localhost) i po zainstalowaniu/otwarciu PWA. Panel nie wysyła danych logowania w powiadomieniu.', 'info')}
       ${card('Subskrypcje tego urządzenia', subscriptions.length ? kvList(subscriptions.map((sub) => [String(sub.user_agent || 'Urządzenie').slice(0, 80), h`${badge('aktywna', 'ok')} <span class="small muted">${sub.created_at}</span>`])) : '<p class="small muted">Brak subskrypcji push.</p>', { sub: 'Każde urządzenie subskrybuje osobno' })}
       ${card('Preferencje powiadomień', h`<form method="post" action="${A}/prefs" class="oa-form">
         <input type="hidden" name="_csrf" value="${ctx.csrf}">
-        <div class="field field-full"><label class="check-field"><input type="checkbox" name="criticalOnly" value="1" ${pushPreferences(ctx.user.id).criticalOnly ? 'checked' : ''}> <span>Tylko krytyczne zdarzenia (ostrzeżenia i błędy)</span></label><p class="field-help">Po wyłączeniu push dostaje również informacje i potwierdzenia.</p></div>
+        <div class="field field-full"><label class="check-field"><input type="checkbox" name="criticalOnly" value="1" ${prefs.criticalOnly ? 'checked' : ''}> <span>Tylko krytyczne zdarzenia (ostrzeżenia i błędy)</span></label><p class="field-help">Po wyłączeniu push dostaje również informacje i potwierdzenia.</p></div>
+        <div class="field field-full"><span class="field-label">Zdarzenia push</span><div class="radio-row">${PUSH_EVENTS.map((event) => h`<label class="check-field"><input type="checkbox" name="event_${event}" value="1" ${prefs.events[event] ? 'checked' : ''}> <span>${eventLabels[event] || event}</span></label>`)}</div></div>
         <div class="form-actions"><button class="btn btn-secondary" type="submit">Zapisz preferencje</button></div>
-      </form>`, { sub: 'Domyślnie pushuje tylko warn/danger' })}
+      </form>`, { sub: 'Domyślnie pushuje tylko warn/danger; typ zdarzenia osobno' })}
       ${card('Test powiadomienia', h`<form method="post" action="${A}/test" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-secondary" type="submit" ${subscriptions.length ? '' : 'disabled'}>Wyślij test push</button></form>${subscriptions.length ? '' : '<p class="small muted mt-12">Najpierw włącz subskrypcję na tym urządzeniu.</p>'}`, { sub: 'Sprawdza VAPID, szyfrowanie i endpoint' })}
       ${card('Włącz powiadomienia', h`
         <p class="small muted">Krytyczne zdarzenia (awarie, kończące się limity, wygasające certyfikaty) mogą trafić do systemowego powiadomienia.</p>
@@ -62,7 +65,8 @@ export function register(router) {
   });
 
   router.post(`${A}/prefs`, (ctx) => {
-    savePushPreferences(ctx.user.id, { criticalOnly: ctx.body.criticalOnly === '1' });
+    const events = Object.fromEntries(PUSH_EVENTS.map((event) => [event, ctx.body[`event_${event}`] === '1']));
+    savePushPreferences(ctx.user.id, { criticalOnly: ctx.body.criticalOnly === '1', events });
     return ctx.redirect(`${A}?flash=Preferencje%20push%20zapisane`);
   });
 

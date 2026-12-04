@@ -858,6 +858,7 @@ function notifyFinishedJob(jobId, status, error) {
         title,
         body,
         link,
+        event: row.kind.startsWith('backup') ? 'backup' : 'system',
         dedupeKey: `operation-job:${row.id}:${status}`,
         dedupeWindowMs: 60 * 1000,
       });

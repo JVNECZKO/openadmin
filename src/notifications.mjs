@@ -221,7 +221,7 @@ function findDuplicate({ userId, level, title, body, windowMs }) {
  * an identical unread notification from the dedupe window already exists and
  * its id is returned instead of inserting a duplicate row.
  */
-export function addNotification({ userId = null, level = 'info', title, body = '', link = '', dedupeKey = null, dedupeWindowMs = null } = {}) {
+export function addNotification({ userId = null, level = 'info', title, body = '', link = '', event = 'general', dedupeKey = null, dedupeWindowMs = null } = {}) {
   const lvl = LEVEL_SET.has(String(level)) ? String(level) : 'info';
   const text = String(title ?? '').trim().slice(0, 200) || 'Powiadomienie';
   const message = String(body ?? '');
@@ -233,13 +233,14 @@ export function addNotification({ userId = null, level = 'info', title, body = '
       return { ok: true, id: Number(existing.id), deduplicated: true, notification: existing };
     }
   }
-  const r = run('INSERT INTO notifications(user_id, level, title, body, link, created_at) VALUES(?,?,?,?,?,?)',
-    userId, lvl, text, message, href, nowIso());
+  const category = /^[a-z][a-z0-9_-]{0,31}$/.test(String(event || '')) ? String(event) : 'general';
+  const r = run('INSERT INTO notifications(user_id, level, title, body, link, event, created_at) VALUES(?,?,?,?,?,?,?)',
+    userId, lvl, text, message, href, category, nowIso());
   const row = get('SELECT * FROM notifications WHERE id = ?', r.lastInsertRowid);
   emitNotification({ type: 'created', notification: row });
   if (userId) {
     import('./webpush.mjs').then(({ sendPushToUser, shouldPush }) => {
-      if (shouldPush(userId, lvl)) return sendPushToUser(userId, { title: text, body: message.slice(0, 300), url: href || '/', tag: `oa-${row.id}` });
+      if (shouldPush(userId, lvl, category)) return sendPushToUser(userId, { title: text, body: message.slice(0, 300), url: href || '/', tag: `oa-${row.id}` });
       return null;
     }).catch(() => { /* push is best effort */ });
   }
@@ -326,8 +327,8 @@ export async function testChannel(id) {
   return sendChannel(ch, 'Test OpenAdmin', 'To jest test kanału powiadomień.');
 }
 
-export async function dispatch(title, body, { userId = null, level = 'info', link = '', dedupeKey = null, dedupeWindowMs = null } = {}) {
-  const n = addNotification({ userId, level, title, body, link, dedupeKey, dedupeWindowMs });
+export async function dispatch(title, body, { userId = null, level = 'info', link = '', event = 'general', dedupeKey = null, dedupeWindowMs = null } = {}) {
+  const n = addNotification({ userId, level, title, body, link, event, dedupeKey, dedupeWindowMs });
   if (n.deduplicated) {
     // Never repeat the same alert to e-mail/Slack/Discord while the in-app
     // copy is still unread: that is the spam path, not a new event.

@@ -106,6 +106,7 @@ export async function checkDnsFailover({ probe = testNode } = {}) {
           title: state.state === 'critical' ? 'DNS: brak dostępnego nameservera' : 'DNS: failover aktywny',
           body: state.summary,
           link: '/admin/dns-cluster',
+          event: 'dns',
           dedupeKey: `dns.failover.${state.state}`,
           dedupeWindowMs: 6 * 3600000,
         });

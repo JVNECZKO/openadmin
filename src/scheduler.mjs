@@ -23,7 +23,7 @@ export function notifyAdmin(subject, body) {
   run('INSERT INTO messages(level, username, subject, body, created_at) VALUES(?,?,?,?,?)',
     'admin', admin?.username || null, subject, body, nowIso());
   if (channels().some((c) => c.enabled)) {
-    dispatch(subject, body, { userId: admin?.id || null, level: 'warn' }).catch(() => {});
+    dispatch(subject, body, { userId: admin?.id || null, level: 'warn', event: 'system' }).catch(() => {});
     return { ok: true, emailed: true, output: 'Dispatched to notification channels' };
   }
   addNotification({ userId: admin?.id || null, level: 'warn', title: subject, body });
