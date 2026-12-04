@@ -239,6 +239,82 @@ function port(host, p, timeout = 2500) {
   });
 }
 
+
+/**
+ * Assess SPF, DKIM and DMARC from already-resolved TXT records. Keeping this
+ * pure makes the deliverability rules testable without DNS or a live server.
+ */
+export function assessMailAuthentication(domain, { spfRecords = [], dkimRecords = [], dmarcRecords = [] } = {}) {
+  const checks = [];
+  const recommendations = [];
+  const add = (id, label, ok, detail, hint = '') => checks.push({ id, label, ok, detail, hint });
+  const txt = (values) => (Array.isArray(values) ? values : []).map((v) => String(v || '').replace(/^"|"$/g, ''));
+  const spf = txt(spfRecords).filter((v) => /^v=spf1(?:\s|$)/i.test(v));
+  if (!spf.length) {
+    add('spf', 'SPF', false, 'Brak rekordu SPF', 'Dodaj TXT: v=spf1 a mx ~all');
+    recommendations.push('Dodaj rekord SPF z mechanizmami wysyłających serwerów.');
+  } else if (spf.length > 1) {
+    add('spf', 'SPF', false, `Znaleziono ${spf.length} rekordy SPF — tylko jeden jest dozwolony`, 'Scal mechanizmy do jednego rekordu TXT.');
+    recommendations.push('Scal wiele rekordów SPF w jeden; wiele rekordów powoduje permerror.');
+  } else {
+    const value = spf[0];
+    const hasAll = /\s(?:[-~+?]?all)(?:\s|$)/i.test(value);
+    const strict = /\s-all(?:\s|$)/i.test(value);
+    const soft = /\s~all(?:\s|$)/i.test(value);
+    add('spf', 'SPF', hasAll, value, hasAll ? '' : 'Rekord SPF nie ma mechanizmu all (np. ~all).');
+    if (!hasAll) recommendations.push('Zakończ rekord SPF mechanizmem ~all lub -all.');
+    else if (!strict) recommendations.push(soft ? 'Po wdrożeniu wszystkich nadawców zmień ~all na -all.' : 'Rozważ twarde zakończenie -all po wdrożeniu nadawców.');
+    const lookups = (value.match(/\b(?:include|a|mx|ptr|exists|redirect)\b/gi) || []).length;
+    if (lookups > 10) {
+      add('spf-lookups', 'Limit odwołań SPF', false, `${lookups} odwołań — limit DNS to 10`, 'Uprość SPF lub użyj include z mniejszą liczbą odwołań.');
+      recommendations.push('Zmniejsz liczbę odwołań SPF do maksymalnie 10.');
+    } else {
+      add('spf-lookups', 'Limit odwołań SPF', true, `${lookups}/10 odwołań DNS`);
+    }
+  }
+
+  const dkim = txt(dkimRecords);
+  const dkimValue = dkim.find((v) => /^v=DKIM1(?:\s|;|$)/i.test(v)) || dkim[0] || '';
+  const dkimKey = /(?:^|;)\s*p=([^;]+)/i.exec(dkimValue)?.[1]?.trim() || '';
+  add('dkim', 'DKIM', !!dkimValue && !!dkimKey && dkimKey !== '', dkimValue ? dkimValue.slice(0, 140) : 'Brak rekordu default._domainkey', dkimKey ? '' : 'Wygeneruj i opublikuj klucz DKIM (Poczta → DKIM).');
+  if (!dkimValue || !dkimKey) recommendations.push('Wygeneruj i opublikuj klucz DKIM dla domyślnego selektora.');
+
+  const dmarc = txt(dmarcRecords).find((v) => /^v=DMARC1(?:\s*;|$)/i.test(v)) || '';
+  const policy = /(?:^|;)\s*p=(none|quarantine|reject)\b/i.exec(dmarc)?.[1]?.toLowerCase() || '';
+  const hasRua = /(?:^|;)\s*rua=mailto:/i.test(dmarc);
+  add('dmarc', 'DMARC', !!dmarc && !!policy, dmarc.slice(0, 140) || 'Brak rekordu _dmarc', dmarc ? (policy ? '' : 'Rekord DMARC nie ma poprawnej polityki p=.') : 'Dodaj TXT _dmarc: v=DMARC1; p=quarantine');
+  if (!dmarc) recommendations.push('Dodaj DMARC z polityką quarantine lub reject i adresem raportowym rua.');
+  else if (policy === 'none') recommendations.push('Zmień politykę DMARC z none na quarantine po analizie raportów.');
+  else if (!hasRua) recommendations.push('Dodaj rua=mailto: do DMARC, aby otrzymywać raporty.');
+  add('dmarc-reports', 'Raporty DMARC', hasRua, hasRua ? 'Adres rua skonfigurowany' : 'Brak rua=mailto:', hasRua ? '' : 'Dodaj rua=mailto:postmaster@' + domain);
+  if (!hasRua) recommendations.push('Skonfiguruj raporty zbiorcze DMARC (rua).');
+
+  const graded = checks.filter((c) => !c.skipped);
+  const score = graded.length ? Math.round((graded.filter((c) => c.ok).length / graded.length) * 100) : 0;
+  return { domain, checks, recommendations: [...new Set(recommendations)], score };
+}
+
+function privateAddress(ip) {
+  return /^(?:10\.|127\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.|0\.|::1$|fc|fd|fe80)/i.test(String(ip || ''));
+}
+
+/** Query DNSBL/RBL zones for the panel's sending IP. Empty answers mean clean. */
+export function checkRbl(ip, zones = [], { digFn = dig } = {}) {
+  const address = String(ip || '').trim();
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address) || privateAddress(address)) {
+    return { skipped: true, reason: 'Brak publicznego adresu IP do sprawdzenia RBL', listed: [], zones: [] };
+  }
+  const reversed = address.split('.').reverse().join('.');
+  const listed = [];
+  const checked = [];
+  for (const zone of zones.map((z) => String(z || '').trim()).filter(Boolean).slice(0, 12)) {
+    const answers = digFn(`${reversed}.${zone}`, 'A') || [];
+    checked.push(zone);
+    if (answers.some((answer) => /^127\.0\.0\.\d+$/.test(String(answer)))) listed.push(zone);
+  }
+  return { skipped: false, listed, zones: checked, reason: listed.length ? `Adres na ${listed.length} listach RBL` : 'Brak trafień RBL' };
+}
+
 export async function diagnose(address) {
   const email = String(address || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'Nieprawidłowy adres e-mail' };
@@ -249,14 +325,21 @@ export async function diagnose(address) {
   add('domain', 'Domena w panelu', !!d, d ? `dokument root: ${d.docroot}` : 'Domena nie jest obsługiwana przez ten panel', d ? '' : 'Dodaj domenę w panelu, jeśli ma tu działać poczta.');
   const mx = dig(domain, 'MX');
   add('mx', 'Rekord MX', mx.length > 0, mx.join(' ') || 'Brak MX', mx.length ? '' : 'Dodaj MX: 10 mail.' + domain);
-  const spf = dig(domain, 'TXT').find((v) => /v=spf1/i.test(v)) || '';
-  add('spf', 'SPF', !!spf, spf || 'Brak rekordu SPF', spf ? '' : 'Dodaj TXT: v=spf1 a mx ~all');
-  const dkim = dig(`default._domainkey.${domain}`, 'TXT');
-  add('dkim', 'DKIM', dkim.length > 0, dkim[0]?.slice(0, 120) || 'Brak klucza default._domainkey', dkim.length ? '' : 'Wygeneruj DKIM w panelu (Poczta → DKIM).');
-  const dmarc = dig(`_dmarc.${domain}`, 'TXT');
-  add('dmarc', 'DMARC', dmarc.length > 0, dmarc[0]?.slice(0, 120) || 'Brak rekordu _dmarc', dmarc.length ? '' : 'Dodaj TXT _dmarc: v=DMARC1; p=quarantine');
+  const auth = assessMailAuthentication(domain, {
+    spfRecords: dig(domain, 'TXT'),
+    dkimRecords: dig(`default._domainkey.${domain}`, 'TXT'),
+    dmarcRecords: dig(`_dmarc.${domain}`, 'TXT'),
+  });
+  for (const check of auth.checks) checks.push(check);
   const mailbox = get('SELECT * FROM email_accounts WHERE domain = ? AND local_part = ?', domain, local);
   add('mailbox', 'Skrzynka w panelu', !!mailbox, mailbox ? `quota ${mailbox.quota_mb || '∞'} MB` : 'Nie znaleziono skrzynki', mailbox ? '' : 'Utwórz skrzynkę w Poczta → Dodaj pocztę.');
+  const rbl = config.provider === 'linux'
+    ? checkRbl(setting('server_ip', ''), mailSettings().rbl)
+    : { skipped: true, reason: 'RBL pominięto w trybie sandbox', listed: [], zones: [] };
+  if (rbl.skipped) checks.push({ id: 'rbl', label: 'RBL / reputacja IP', ok: true, skipped: true, detail: rbl.reason, hint: '' });
+  else checks.push({ id: 'rbl', label: 'RBL / reputacja IP', ok: rbl.listed.length === 0, detail: rbl.reason, hint: rbl.listed.length ? 'Poproś o delisting i usuń źródło spamu.' : '' });
+  const recommendations = [...auth.recommendations];
+  if (!rbl.skipped && rbl.listed.length) recommendations.push('Wyślij wniosek o delisting z list: ' + rbl.listed.join(', ') + '.');
   if (config.provider === 'linux') {
     const host = d ? setting('server_ip', '127.0.0.1') : domain;
     const [imap, smtp, submission] = await Promise.all([port(host, 993), port(host, 25), port(host, 587)]);
@@ -266,7 +349,9 @@ export async function diagnose(address) {
   } else {
     add('network', 'Porty 993/25/587', true, 'Pominięto w trybie sandbox', 'Sprawdź na serwerze produkcyjnym.');
   }
-  return { ok: true, email, checks, score: Math.round((checks.filter((c) => c.ok).length / checks.length) * 100) };
+  const graded = checks.filter((c) => !c.skipped);
+  const score = graded.length ? Math.round((graded.filter((c) => c.ok).length / graded.length) * 100) : 0;
+  return { ok: true, email, domain, checks, recommendations, score, grade: score >= 85 ? 'dobra' : score >= 60 ? 'do poprawy' : 'krytyczna', rbl };
 }
 
 export function mailSettings() {

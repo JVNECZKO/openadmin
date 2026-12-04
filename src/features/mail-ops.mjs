@@ -30,7 +30,7 @@ export function register(router) {
     const grey = greylistingSupport();
     const nav = tabs([
       { key: 'overview', label: 'Przegląd' },
-      { key: 'diagnose', label: 'Diagnostyka' },
+      { key: 'diagnose', label: 'Dostarczalność' },
       { key: 'queue', label: 'Kolejka', count: ov.queue },
       { key: 'events', label: 'Dostarczenia' },
       { key: 'filters', label: 'Filtry', count: listFilters().length },
@@ -50,7 +50,7 @@ export function register(router) {
           ${statCard({ label: 'Zdarzenia 24h', value: String(ov.events), sub: 'odebrane/wysłane', icon: 'chart', href: `${A}?tab=events` })}
         </div>
         <div class="grid grid-2">
-          ${card('Szybka diagnoza', h`<form method="post" action="${A}/diagnose" class="row"><input type="hidden" name="_csrf" value="${ctx.csrf}">
+          ${card('Szybka diagnoza dostarczalności', h`<form method="post" action="${A}/diagnose" class="row"><input type="hidden" name="_csrf" value="${ctx.csrf}">
             <input name="address" placeholder="adres@domena.pl" required><button class="btn btn-primary" type="submit">Sprawdź adres</button></form>
             <p class="small muted mt-12">MX, SPF, DKIM, DMARC, skrzynka i porty 993/25/587.</p>`)}
           ${card('Dostarczalność domen', h`
@@ -68,11 +68,12 @@ export function register(router) {
     }
 
     if (t === 'diagnose') {
-      body += card('Diagnostyka adresu e-mail', h`
+      body += card('Centrum dostarczalności', h`
         <form method="post" action="${A}/diagnose" class="row"><input type="hidden" name="_csrf" value="${ctx.csrf}">
           <input class="u-s95" name="address" type="email" placeholder="np. kontakt@twojadomena.pl" required>
-          <button class="btn btn-primary" type="submit">Diagnozuj</button></form>
-        <p class="small muted mt-12">Sprawdzamy domenę w panelu, MX, SPF, DKIM, DMARC, skrzynkę oraz porty IMAP/SMTP.</p>`);
+          <button class="btn btn-primary" type="submit">Sprawdź dostarczalność</button></form>
+        <p class="small muted mt-12">MX, SPF, DKIM, DMARC, skrzynka, porty IMAP/SMTP oraz RBL publicznego IP. Otrzymasz wynik, przyczyny i konkretne poprawki.</p>
+        ${kvList([['Strefy RBL', cfg.rbl.join(', ') || 'brak skonfigurowanych'], ['Tryb', config.provider === 'linux' ? 'produkcyjny' : 'sandbox — RBL pominięte']])}`);
     }
 
     if (t === 'queue') {
@@ -234,14 +235,15 @@ export function register(router) {
     const result = await diagnose(ctx.body.address);
     if (!result.ok) return ctx.redirect(`${A}?tab=diagnose&flash=${encodeURIComponent(result.error)}&type=error`);
     const body = h`
-      ${card(`Diagnoza · ${result.email}`, h`
-        <div class="spread mb-12"><strong>Wynik: ${result.score}%</strong>${badge(result.score >= 80 ? 'dobrze' : result.score >= 50 ? 'do poprawy' : 'krytycznie', result.score >= 80 ? 'ok' : result.score >= 50 ? 'warn' : 'danger')}</div>
+      ${card(`Dostarczalność · ${result.email}`, h`
+        <div class="spread mb-12"><strong>Wynik: ${result.score}% · ${result.grade}</strong>${badge(result.grade, result.score >= 85 ? 'ok' : result.score >= 60 ? 'warn' : 'danger')}</div>
         <div class="stack">${result.checks.map((c) => h`<div class="service-row">
-          <span class="service-dot ${c.ok ? 'on' : 'off'}"></span><div class="u-s14"><strong>${c.label}</strong><div class="small muted">${c.detail}</div>${c.ok ? '' : h`<div class="small u-s3">${c.hint}</div>`}</div>
-          ${badge(c.ok ? 'OK' : 'problem', c.ok ? 'ok' : 'warn')}
+          <span class="service-dot ${c.skipped ? 'muted' : c.ok ? 'on' : 'off'}"></span><div class="u-s14"><strong>${c.label}</strong><div class="small muted">${c.detail}</div>${!c.ok && !c.skipped ? h`<div class="small u-s3">${c.hint}</div>` : ''}</div>
+          ${c.skipped ? badge('pominięto', 'muted') : badge(c.ok ? 'OK' : 'problem', c.ok ? 'ok' : 'warn')}
         </div>`)}</div>
+        ${result.recommendations?.length ? h`<div class="alert alert-warn mt-18"><strong>Co poprawić</strong><ul class="u-m0">${result.recommendations.map((item) => h`<li>${item}</li>`)}</ul></div>` : ''}
         <div class="row mt-18"><a class="btn btn-primary" href="${A}?tab=diagnose">Kolejny adres</a><a class="btn btn-secondary" href="${A}?tab=events">Raporty</a></div>`)}`;
-    return page(ctx, { title: 'Diagnostyka poczty', subtitle: result.email, body });
+    return page(ctx, { title: 'Centrum dostarczalności', subtitle: result.email, body });
   });
   router.post(`${A}/queue/:id/:action`, (ctx) => {
     const action = ctx.params.action === 'retry' ? 'retry' : 'delete';

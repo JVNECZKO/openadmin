@@ -1592,7 +1592,7 @@ test('mail operations center renders, diagnoses and filters mail', async () => {
     body: new URLSearchParams({ _csrf: csrf, address: 'info@example.com' }).toString(),
   });
   assert.equal(diag.status, 200);
-  assert.match(await diag.text(), /Diagnoza/);
+  assert.match(await diag.text(), /Dostarczalność/);
   const f = await fetch(base + '/admin/mail/filters', {
     method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ _csrf: csrf, kind: 'sender_domain', value: 'spam.example', action: 'reject' }).toString(),
