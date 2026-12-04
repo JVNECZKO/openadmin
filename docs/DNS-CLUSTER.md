@@ -17,7 +17,10 @@ Each secondary is added as a host/IP. Saving a node:
 4. deploys/reloads BIND through the normal deployment path when running as root.
 
 The secondary must have a matching BIND `type slave` zone with the panel as its
-master. The panel does not install BIND or rewrite the remote named.conf.
+master. The panel generates `named.conf.openadmin-secondary` with `type slave`
+stanzas, the primary IP, allow-notify and optional TSIG key. Sync copies that
+file with the zones; include it once from the secondary's `named.conf`. The
+panel does not install BIND or rewrite the remote main named.conf automatically.
 
 ## TSIG
 
@@ -30,8 +33,10 @@ is never rendered back into HTML.
 ## Zone sync
 
 - **Test SOA** queries the first zone's SOA at the peer.
-- **Synchronizuj strefy** runs `rsync -az --delete` over SSH with the configured
-  key, then `rndc reload` on the secondary. Host, SSH user, remote directory and
+- **Synchronizuj strefy** writes the secondary config, runs `rsync -az --delete`
+  over SSH with the configured key, then `rndc reload` on the secondary.
+- **Pobierz named.conf secondary** downloads the generated include file without
+  exposing the TSIG secret in the HTML page. Host, SSH user, remote directory and
   key path are validated; the key path must be an absolute path without spaces.
 - Status and last test time are stored per node.
 

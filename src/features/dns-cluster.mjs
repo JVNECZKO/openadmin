@@ -2,7 +2,7 @@
 import { html as h, formatDate } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, badge, alert, kvList, field, form } from '../ui/components.mjs';
-import { listNodes, saveNode, deleteNode, testNode, syncNode, clusterState, tsigState, saveTsig } from '../dnscluster.mjs';
+import { listNodes, saveNode, deleteNode, testNode, syncNode, clusterState, tsigState, saveTsig, renderSecondaryConf } from '../dnscluster.mjs';
 import { storedFailoverState, checkDnsFailover, failoverConfig, saveFailoverConfig } from '../dnsfailover.mjs';
 
 const A = '/admin/dns-cluster';
@@ -34,8 +34,8 @@ export function register(router) {
           <div class="field"><label class="field-label" for="tsig-alg">Algorytm</label><select id="tsig-alg" name="algorithm"><option value="hmac-sha256" ${tsig.algorithm === 'hmac-sha256' ? 'selected' : ''}>hmac-sha256</option><option value="hmac-sha512" ${tsig.algorithm === 'hmac-sha512' ? 'selected' : ''}>hmac-sha512</option><option value="hmac-sha1" ${tsig.algorithm === 'hmac-sha1' ? 'selected' : ''}>hmac-sha1</option></select></div>
           <div class="field field-full"><label class="field-label" for="tsig-secret">Sekret base64</label><input id="tsig-secret" name="secret" type="password" placeholder="${tsig.secret_set ? 'sekret zapisany — wpisz nowy, aby zmienić' : 'sekret TSIG'}" autocomplete="new-password"><p class="field-help">Zapisany jako zaszyfrowany; trafia do named.conf z uprawnieniami 0640.</p></div>
         </div>
-        <div class="form-actions"><button class="btn btn-secondary" type="submit">Zapisz TSIG</button></div>
-      </form>`, { sub: 'allow-transfer używa klucza zamiast listy IP' })}
+        <div class="form-actions"><button class="btn btn-secondary" type="submit">Zapisz TSIG</button><a class="btn btn-ghost" href="${A}/secondary-config">Pobierz named.conf secondary</a></div>
+      </form>`, { sub: 'allow-transfer używa klucza zamiast listy IP; sync kopiuje też named.conf secondary' })}
       ${card('Webhook failover', h`<form method="post" action="${A}/failover/config" class="oa-form">
         <input type="hidden" name="_csrf" value="${ctx.csrf}">
         <div class="form-grid">
@@ -70,6 +70,17 @@ export function register(router) {
       ${alert('Synchronizacja używa rsync z kluczem SSH i zdalnego `rndc reload`. Wymaga zainstalowanego rsync/SSH i stref slave na secondary. Nie jest to automatyczny failover rejestratora.', 'warn')}
     `;
     return page(ctx, { title: 'Klaster DNS', subtitle: 'Replikacja stref i gotowość secondary', body, wide: true });
+  });
+
+  router.get(`${A}/secondary-config`, (ctx) => {
+    const conf = renderSecondaryConf({ dir: ctx.query.dir || '/var/named' });
+    ctx.res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="named.conf.openadmin-secondary"',
+      'Cache-Control': 'no-store',
+    });
+    ctx.res.end(conf);
+    return { handled: true };
   });
 
   router.post(`${A}/tsig`, (ctx) => {

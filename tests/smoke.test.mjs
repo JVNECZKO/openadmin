@@ -2593,4 +2593,11 @@ test('DNS TSIG key replaces IP transfer ACL and is not shown back', async () => 
   assert.match(conf, /allow-transfer \{ key "openadmin-transfer"; \}/);
   const rendered = await (await fetch(base + '/admin/dns-cluster', { headers: { Cookie: cookie } })).text();
   assert.doesNotMatch(rendered, /c2VjcmV0LXRzaWctYmFzZTY0/);
+  const secondary = await fetch(base + '/admin/dns-cluster/secondary-config', { headers: { Cookie: cookie } });
+  assert.equal(secondary.status, 200);
+  assert.match(secondary.headers.get('content-disposition') || '', /named\.conf\.openadmin-secondary/);
+  const secondaryConf = await secondary.text();
+  assert.match(secondaryConf, /type slave/);
+  assert.match(secondaryConf, /masters \{ 203\.0\.113\.20|masters \{ 127\.0\.0\.1/);
+  assert.match(secondaryConf, /key "openadmin-transfer"/);
 });
