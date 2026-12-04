@@ -12,6 +12,7 @@ import { listStorage } from './storage.mjs';
 import { homeRoot } from './paths.mjs';
 import { formatBytes } from './util.mjs';
 import { deriveJobObservation } from './metrics.mjs';
+import { renewalCandidates } from './domainrenewal.mjs';
 
 export const MIN_INTERVAL_SECONDS = 15;
 export const MAX_INTERVAL_SECONDS = 30 * 86400;
@@ -34,6 +35,10 @@ export const AUTOMATION_JOBS = [
   {
     key: 'disk.check', label: 'Disk usage check', interval_seconds: 900, initialDelaySeconds: 30,
     description: 'Measures panel and configured storage paths and notifies above the threshold.',
+  },
+  {
+    key: 'domains.renewal', label: 'Domain renewal reminders', interval_seconds: 86400, initialDelaySeconds: 240,
+    description: 'Notifies domain owners before the registrar expiry date.',
   },
   {
     key: 'backup.daily', label: 'Daily server backup', interval_seconds: 86400, initialDelaySeconds: 60,
@@ -493,6 +498,38 @@ async function jobCleanupTmp() {
   return errors.length ? { status: 'warn', output: `${output}; errors: ${errors.slice(0, 3).join('; ')}`, error: errors[0] } : { status: 'ok', output };
 }
 
+async function jobDomainsRenewal() {
+  const domains = all('SELECT id,user_id,name,expires_at,auto_renew FROM domains');
+  const due = renewalCandidates(domains, { withinDays: 30 });
+  if (!due.length) return { status: 'ok', output: 'Brak domen wygasających w ciągu 30 dni' };
+  let notices = 0;
+  try {
+    const { addNotification } = await import('./notifications.mjs');
+    for (const { domain, state } of due) {
+      const level = state.days <= 7 ? 'danger' : 'warn';
+      try {
+        addNotification({
+          userId: domain.user_id,
+          level,
+          title: `Domena ${domain.name}: ${state.label}`,
+          body: `Odnowienie domeny ${domain.name}. ${state.status === 'expired' ? 'Domena już wygasła — skontaktuj się z rejestratorem.' : 'Sprawdź płatność i ustawienia odnowienia.'}`,
+          link: '/user/domains',
+          dedupeKey: `domain.renewal:${domain.id}:${state.status}`,
+          dedupeWindowMs: 6 * 86400000,
+        });
+        notices++;
+      } catch { /* one notification must not block the rest */ }
+    }
+  } catch (error) {
+    return { status: 'warn', output: `${due.length} domen wymaga odnowienia; powiadomienia niedostępne: ${error.message}` };
+  }
+  return {
+    status: due.some((item) => item.state.days <= 7) ? 'warn' : 'ok',
+    output: `${due.length} domen w oknie 30 dni; wysłano ${notices} powiadomień; najbliżej: ${due.slice(0, 3).map((item) => `${item.domain.name} (${item.state.days} d)`).join(', ')}`,
+    observation: due.some((item) => item.state.days <= 7) ? 'warning' : 'ok',
+  };
+}
+
 const HANDLERS = {
   'backup.daily': jobBackupDaily,
   'backup.prune': jobBackupPrune,
@@ -500,6 +537,7 @@ const HANDLERS = {
   'health.check': jobHealthCheck,
   'mail.queue': jobMailQueue,
   'disk.check': jobDiskCheck,
+  'domains.renewal': jobDomainsRenewal,
   'cleanup.tmp': jobCleanupTmp,
 };
 

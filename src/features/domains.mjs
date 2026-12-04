@@ -7,6 +7,7 @@ import { page } from '../ui/respond.mjs';
 import { card, table, form, btn, badge, statusBadge, pageHead, alert, emptyState, tabs, toolbar, kvList } from '../ui/components.mjs';
 import { icon } from '../ui/icons.mjs';
 import { domainSelect, listCard } from '../ui/pages/list.mjs';
+import { renewalState, renewalCandidates } from '../domainrenewal.mjs';
 import { quota, visibleDomains, domainFor } from '../core/access.mjs';
 import { rebuildZone, zoneMeta, zonePath } from '../dns.mjs';
 import { runHooks } from '../plugins.mjs';
@@ -42,8 +43,10 @@ export function userDomains(ctx) {
     subCount: get('SELECT COUNT(*) n FROM subdomains WHERE domain_id = ?', d.id).n,
     mailCount: get('SELECT COUNT(*) n FROM email_accounts WHERE domain_id = ?', d.id).n,
     dnsCount: get('SELECT COUNT(*) n FROM dns_records WHERE domain_id = ?', d.id).n,
+    renewal: renewalState(d.expires_at, { autoRenew: !!d.auto_renew }),
   }));
   const body = h`
+    ${(() => { const due = renewalCandidates(domains); return due.length ? alert(`Odnowienie: ${due.length} domen wymaga uwagi (${due.filter((x) => x.state.days <= 30).map((x) => x.domain.name).slice(0, 3).join(', ')}${due.length > 3 ? '…' : ''}).`, due.some((x) => x.state.days <= 7) ? 'danger' : 'warn') : ''; })()}
     ${alert(h`Domeny używają katalogu <strong>/home/${ctx.user.username}/domains/&lt;domena&gt;/public_html</strong> jako document root — tak jak w DirectAdmin.`, 'info')}
     ${listCard({
       title: 'Domeny', sub: `${rows.length} ${rows.length === 1 ? 'domena' : 'domen'}${lim.domains ? ` z ${lim.domains} dozwolonych` : ' · bez limitu'}`,
@@ -54,6 +57,7 @@ export function userDomains(ctx) {
         { label: 'Subdomeny', dataLabel: 'Subdomeny', render: (r) => r.subCount },
         { label: 'Skrzynki', dataLabel: 'Skrzynki', render: (r) => r.mailCount },
         { label: 'SSL', dataLabel: 'SSL', render: (r) => (r.ssl ? badge('Włączony', 'ok') : badge('Wyłączony', 'muted')) },
+        { label: 'Odnowienie', dataLabel: 'Odnowienie', render: (r) => h`${badge(r.renewal.label, r.renewal.tone)}${r.registrar ? h`<span class="cell-sub">${r.registrar}</span>` : ''}` },
         { label: 'Dysk', dataLabel: 'Dysk', render: (r) => formatBytes(r.disk_mb), align: 'right' },
       ],
       rows,
@@ -378,6 +382,9 @@ export function registerDomainsPost(router) {
           <div class="field"><label class="field-label" for="edit-ssl">SSL</label>
             ${sslModeSelect({ selected: 'keep', name: 'ssl_mode', includeKeep: true, id: 'edit-ssl' })}
             <p class="field-help">Current state: ${d.ssl ? 'enabled' : 'disabled'}. “Keep” never removes an active certificate.</p></div>
+          <div class="field"><label class="field-label" for="edit-expires">Data ważności domeny</label><input id="edit-expires" name="expires_at" type="date" value="${d.expires_at ? String(d.expires_at).slice(0, 10) : ''}"><p class="field-help">Używana do przypomnień o odnowieniu.</p></div>
+          <div class="field"><label class="field-label" for="edit-registrar">Rejestrator</label><input id="edit-registrar" name="registrar" value="${d.registrar || ''}" maxlength="120" placeholder="np. OVH, Namecheap"></div>
+          <div class="field field-full"><label class="check-field"><input type="checkbox" name="auto_renew" value="1" ${d.auto_renew ? 'checked' : ''}> <span>Automatyczne odnowienie w rejestratorze</span></label></div>
         </div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Save and redeploy</button><a class="btn btn-ghost" href="/user/domains">Cancel</a></div>
       </form>`, { sub: 'Changing the engine, PHP or SSL updates the domain and re-runs vhost generation automatically.' })}
@@ -429,7 +436,9 @@ export function registerDomainsPost(router) {
     }
     if (sslStep.warning) warnings.push(sslStep.warning);
     if (!sslStep.ok) warnings.push(sslStep.detail || 'SSL operation failed');
-    run('UPDATE domains SET php_version = ? WHERE id = ?', php, d.id);
+    const expiresAt = String(ctx.body.expires_at || '').trim();
+    if (expiresAt && !/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) return ctx.redirect(`/user/domains/${d.id}/edit`, { flash: 'Nieprawidłowa data ważności domeny', type: 'error' });
+    run('UPDATE domains SET php_version = ?, expires_at = ?, registrar = ?, auto_renew = ? WHERE id = ?', php, expiresAt || null, String(ctx.body.registrar || '').slice(0, 120), ctx.body.auto_renew === '1' ? 1 : 0, d.id);
     setSetting(`web_server:${d.name}`, engine);
     const redeploy = redeploySite({ user: ctx.user, domain: d.name, engine, ip: ctx.ip });
     if (redeploy.warnings?.length) warnings.push(...redeploy.warnings);

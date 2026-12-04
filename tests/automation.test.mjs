@@ -333,3 +333,16 @@ test('mail failed=9 is critical on dashboard, health, action center and automati
   }
   db.run('DELETE FROM mail_queue');
 });
+
+test('domain renewal automation notifies the owner before expiry', async () => {
+  const user = db.get("SELECT * FROM users WHERE username = 'demouser'");
+  const domain = db.get('SELECT * FROM domains WHERE user_id = ? ORDER BY id LIMIT 1', user.id);
+  assert.ok(domain);
+  const soon = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  db.run('UPDATE domains SET expires_at = ? WHERE id = ?', soon, domain.id);
+  const run = await automation.runAutomationJob('domains.renewal', { trigger: 'manual', actor: 'demoadmin' });
+  assert.equal(run.status, 'warn');
+  const notice = db.get("SELECT * FROM notifications WHERE user_id = ? AND title LIKE ? ORDER BY id DESC LIMIT 1", user.id, `%${domain.name}%`);
+  assert.ok(notice, 'owner receives a renewal notification');
+  db.run('UPDATE domains SET expires_at = NULL WHERE id = ?', domain.id);
+});

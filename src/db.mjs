@@ -70,6 +70,9 @@ CREATE TABLE IF NOT EXISTS domains (
   ip TEXT,
   bandwidth_mb REAL NOT NULL DEFAULT 0,
   disk_mb REAL NOT NULL DEFAULT 0,
+  expires_at TEXT,
+  registrar TEXT,
+  auto_renew INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_domains_user ON domains(username);
@@ -968,6 +971,12 @@ export function getDb() {
       updateSession.run(hash, hash, nowIso(), row.rowid);
     }
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash) WHERE token_hash IS NOT NULL');
+    const domainCols = db.prepare('PRAGMA table_info(domains)').all();
+    if (domainCols.length) {
+      if (!domainCols.some((c) => c.name === 'expires_at')) db.exec('ALTER TABLE domains ADD COLUMN expires_at TEXT');
+      if (!domainCols.some((c) => c.name === 'registrar')) db.exec('ALTER TABLE domains ADD COLUMN registrar TEXT');
+      if (!domainCols.some((c) => c.name === 'auto_renew')) db.exec('ALTER TABLE domains ADD COLUMN auto_renew INTEGER NOT NULL DEFAULT 0');
+    }
     const invoiceCols = db.prepare('PRAGMA table_info(invoices)').all();
     if (invoiceCols.length) {
       if (!invoiceCols.some((c) => c.name === 'payment_provider')) db.exec('ALTER TABLE invoices ADD COLUMN payment_provider TEXT');
