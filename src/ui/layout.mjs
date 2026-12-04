@@ -424,7 +424,7 @@ export function renderPage({
   return raw(withCsrf(page.value, csrf));
 }
 
-export function renderLogin({ message = '', error = '', csrf = '', serverName = '', demo = false, notice = '', locale = 'en', brand = null, reseller = '' }) {
+export function renderLogin({ message = '', error = '', csrf = '', serverName = '', demo = false, notice = '', locale = 'en', brand = null, reseller = '', ssoUrl = '' }) {
   const pl = String(locale).toLowerCase().startsWith('pl');
   const brandName = brand?.name || setting('brand_name', 'OpenAdmin');
   const brandLogo = brand?.logo || '';
@@ -480,6 +480,7 @@ export function renderLogin({ message = '', error = '', csrf = '', serverName = 
           </div>
           <button class="btn btn-primary btn-block btn-lg" type="submit">${icon('arrowRight', { size: 18 })}<span>${t('Sign in', 'Zaloguj się')}</span></button>
         </form>
+        ${ssoUrl ? html`<div class="login-sso"><a class="btn btn-secondary btn-block" href="${ssoUrl}">${t('Sign in with SSO', 'Zaloguj przez SSO')}</a></div>` : ''}
         ${demoAccounts}
         ${notice ? '' : ''}
         <p class="login-help">${t('Need an account? Contact your hosting provider. This panel is free software under the AGPL-3.0.', 'Nie masz konta? Skontaktuj się z hostingodawcą. Panel jest wolnym oprogramowaniem na licencji AGPL-3.0.')}</p>

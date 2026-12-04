@@ -15,6 +15,7 @@ import { page } from '../ui/respond.mjs';
 import { html as h, raw, e, isEmail } from '../util.mjs';
 import { card, form, alert, btn, kvList } from '../ui/components.mjs';
 import { icon as ic } from '../ui/icons.mjs';
+import { oidcConfig, authorizationUrl, completeOidcLogin } from '../oidc.mjs';
 
 
 function loginBrand(ctx) {
@@ -77,6 +78,7 @@ export function registerAuthRoutes(router) {
       message: next,
       notice: ctx.query.expired ? 'Your session expired. Please sign in again.' : '',
       error: ctx.query.error || '',
+      ssoUrl: oidcConfig().enabled ? `/login/oidc${next ? `?next=${encodeURIComponent(next)}` : ''}` : '',
     });
     return { status: 200, html: markup };
   });
@@ -90,6 +92,7 @@ export function registerAuthRoutes(router) {
         csrf: '', brand: failedBrand, reseller: failedBrand?.owner || '', serverName: setting('server_name', config.defaults.serverName),
         demo: config.demo || setting('demo_mode') === '1', error: result.error, message: String(next),
         locale: requestedLocale(ctx),
+        ssoUrl: oidcConfig().enabled ? '/login/oidc' : '',
       });
       return { status: 401, html: markup };
     }
@@ -156,6 +159,37 @@ export function registerAuthRoutes(router) {
   <p class="small muted mt-18"><a class="link" href="/login">${pl ? 'Wróć do logowania' : 'Back to sign in'}</a></p>
 </div></div></body></html>`;
   };
+
+  router.get('/login/oidc', async (ctx) => {
+    if (!oidcConfig().enabled) return ctx.redirect('/login?error=' + encodeURIComponent('SSO nie jest włączone'));
+    try {
+      const origin = `${ctx.secure ? 'https' : 'http'}://${ctx.req.headers.host || 'localhost'}`;
+      const next = safeInternalNext(ctx.query.next, '/');
+      const url = await authorizationUrl({ returnTo: next, origin });
+      if (!url) return ctx.redirect('/login?error=' + encodeURIComponent('SSO nie jest skonfigurowane'));
+      return ctx.redirect(url);
+    } catch (error) {
+      return ctx.redirect('/login?error=' + encodeURIComponent(`SSO: ${error.message}`));
+    }
+  });
+
+  router.get('/login/oidc/callback', async (ctx) => {
+    let result;
+    try { result = await completeOidcLogin({ code: ctx.query.code, state: ctx.query.state }); }
+    catch (error) { result = { ok: false, error: error.message }; }
+    if (!result.ok) return ctx.redirect('/login?error=' + encodeURIComponent(result.error || 'Logowanie SSO nie powiodło się'));
+    const hasPasskeys = Number(get('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?', result.user.id)?.n || 0) > 0;
+    if (result.user.twofa_enabled || hasPasskeys) {
+      const pending = crypto.randomBytes(24).toString('hex');
+      run('INSERT INTO twofa_pending(token,user_id,expires_at) VALUES(?,?,?)', hashSessionToken(pending), result.user.id, new Date(Date.now() + 5 * 60000).toISOString());
+      ctx.res.setHeader('Set-Cookie', `OA_2FA=${pending}; Path=/; HttpOnly; SameSite=Strict; Max-Age=300${ctx.secure ? '; Secure' : ''}`);
+      return ctx.redirect('/login/2fa');
+    }
+    const session = createSession(result.user, { ip: ctx.ip, ua: ctx.req.headers['user-agent'] });
+    audit(result.user.username, result.user.level, 'login.oidc', result.claims?.iss || '', ctx.ip);
+    ctx.res.setHeader('Set-Cookie', serializeCookie(session.token, { secure: ctx.secure }));
+    return ctx.redirect(safeInternalNext(result.redirect, '/' + result.user.level));
+  });
 
   router.get('/login/2fa', (ctx) => {
     run("DELETE FROM twofa_pending WHERE expires_at < ?", nowIso());

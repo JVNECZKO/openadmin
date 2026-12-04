@@ -2726,3 +2726,21 @@ test('user DMARC page parses an aggregate report for an owned domain', async () 
   assert.equal(saved.status, 302);
   assert.equal(db.get("SELECT COUNT(*) n FROM dmarc_reports WHERE domain='example.com'").n, 1);
 });
+
+test('admin SSO configuration enables the login button without echoing the secret', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/sso', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /OpenID Connect/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const saved = await fetch(base + '/admin/sso/config', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, issuer: 'https://idp.example.test', client_id: 'openadmin', redirect_uri: `${base}/login/oidc/callback`, secret: 'super-secret-oidc', enabled: '1' }).toString(),
+  });
+  assert.equal(saved.status, 302);
+  const login = await (await fetch(base + '/login')).text();
+  assert.match(login, /Zaloguj przez SSO/);
+  assert.doesNotMatch(login, /super-secret-oidc/);
+  const callback = await fetch(base + '/login/oidc/callback?state=invalid&code=x', { redirect: 'manual' });
+  assert.equal(callback.status, 302);
+  assert.match(callback.headers.get('location') || '', /error=/);
+});
