@@ -45,6 +45,10 @@ export const AUTOMATION_JOBS = [
     description: 'Sends new audit_log rows to the configured signed SIEM webhook.',
   },
   {
+    key: 'update.watchdog', label: 'Update health watchdog', interval_seconds: 300, initialDelaySeconds: 330,
+    description: 'Rolls back a just-applied panel update if /healthz fails within the grace window.',
+  },
+  {
     key: 'usage.alerts', label: 'Usage threshold alerts', interval_seconds: 300, initialDelaySeconds: 210,
     description: 'Checks disk/bandwidth/mailbox thresholds and notifies accounts (24h dedupe).',
   },
@@ -562,6 +566,16 @@ async function jobAuditForward() {
   }
 }
 
+async function jobUpdateWatchdog() {
+  try {
+    const { checkUpdateWatchdog } = await import('./updates.mjs');
+    const result = await checkUpdateWatchdog();
+    return { status: result.rolledBack ? (result.ok ? 'warn' : 'error') : 'ok', output: result.rolledBack ? `rollback ${result.ok ? 'ok' : (result.errors || []).join('; ')}` : (result.skipped ? 'no watchdog state' : result.reason || 'healthy'), observation: result.rolledBack ? 'rolledBack' : 'none' };
+  } catch (error) {
+    return { status: 'error', output: `Update watchdog failed: ${error.message}`, error: error.message };
+  }
+}
+
 async function jobUsageAlerts() {
   try {
     const { runUsageAlerts } = await import('./usagealerts.mjs');
@@ -611,6 +625,7 @@ const HANDLERS = {
   'disk.check': jobDiskCheck,
   'domains.renewal': jobDomainsRenewal,
   'audit.forward': jobAuditForward,
+  'update.watchdog': jobUpdateWatchdog,
   'usage.alerts': jobUsageAlerts,
   'status.check': jobStatusCheck,
   'audit.retain': jobAuditRetain,

@@ -823,7 +823,16 @@ async function smokePanelUpdate(state, { simulated = false } = {}) {
 
 function commitPanelUpdate(state) {
   const created = setting('panel_last_update', '');
-  try { fs.rmSync(state.oldRoot, { recursive: true, force: true }); } catch { /* ignore */ }
+  try {
+    if (state.oldRoot && Array.isArray(state.swapped) && state.swapped.length) {
+      setSetting('update_watchdog', JSON.stringify({
+        oldRoot: state.oldRoot, swapped: state.swapped, version: state.manifest?.version || '',
+        previousVersion: created || '', committedAt: nowIso(), actor: state.actor || 'admin',
+      }));
+    } else {
+      try { fs.rmSync(state.oldRoot, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  } catch { try { fs.rmSync(state.oldRoot, { recursive: true, force: true }); } catch { /* ignore */ } }
   try { fs.rmSync(state.targetRoot, { recursive: true, force: true }); } catch { /* ignore */ }
   try { fs.rmSync(state.stagingRoot, { recursive: true, force: true }); } catch { /* ignore */ }
   setSetting('panel_last_update', nowIso());
@@ -1030,6 +1039,46 @@ async function panelUpdateHandler(ctx) {
     throw new Error(`${error.message}${rollback.ok ? ' (files rolled back)' : ' (ROLLBACK FAILED)'}`);
   }
   return { ok: true, restarting: true };
+}
+
+
+export function watchdogDecision(state, { healthOk = false, now = Date.now(), graceMs = 3600000 } = {}) {
+  if (!state?.oldRoot || !Array.isArray(state.swapped) || !state.swapped.length) return { action: 'clear', reason: 'no rollback files' };
+  if (state.rolledBackAt) return { action: 'none', reason: 'already rolled back' };
+  if (healthOk) {
+    const age = now - new Date(state.committedAt || 0).getTime();
+    return age >= graceMs ? { action: 'clear', reason: 'healthy grace elapsed' } : { action: 'none', reason: 'within healthy grace' };
+  }
+  return { action: 'rollback', reason: 'health check failed' };
+}
+
+/** Post-commit watchdog: rollback if the panel becomes unhealthy within the grace window. */
+export async function checkUpdateWatchdog({ fetchImpl = fetch, now = Date.now(), graceMs = 3600000, restart = true } = {}) {
+  let state = null;
+  try { state = JSON.parse(setting('update_watchdog', '') || 'null'); } catch { state = null; }
+  if (!state) return { ok: true, skipped: true };
+  let healthOk = false;
+  try {
+    const response = await fetchImpl(`http://127.0.0.1:${config.port}/healthz`, { signal: AbortSignal.timeout(3000) });
+    healthOk = response.ok;
+  } catch { healthOk = false; }
+  const decision = watchdogDecision(state, { healthOk, now, graceMs });
+  if (decision.action === 'clear') {
+    try { fs.rmSync(state.oldRoot, { recursive: true, force: true }); } catch { /* ignore */ }
+    run("DELETE FROM settings WHERE key = 'update_watchdog'");
+    return { ok: true, cleared: true, reason: decision.reason };
+  }
+  if (decision.action === 'rollback') {
+    const result = rollbackInstall(state);
+    const updated = { ...state, rolledBackAt: nowIso(), rollbackOk: result.ok, rollbackErrors: result.errors };
+    setSetting('update_watchdog', JSON.stringify(updated));
+    try { audit(state.actor || 'system', 'admin', 'updates.watchdog.rollback', `${state.version || '?'}: ${result.ok ? 'ok' : result.errors.join('; ')}`, ''); } catch { /* best effort */ }
+    if (result.ok && restart) {
+      try { scheduleProcessRestart(); } catch { /* restart remains manual */ }
+    }
+    return { ok: result.ok, rolledBack: true, errors: result.errors, restarting: result.ok && restart };
+  }
+  return { ok: true, reason: decision.reason };
 }
 
 registerJobHandler('update.panel', panelUpdateHandler, { mode: 'async' });
