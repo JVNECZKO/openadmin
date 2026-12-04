@@ -913,7 +913,7 @@ function probeHttpUrl(url, timeout = 5000) {
     const lib = target.protocol === 'https:' ? https : http;
     let settled = false;
     const finish = (result) => { if (!settled) { settled = true; resolve(result); } };
-    const request = lib.request(target, { method: 'GET', timeout, rejectUnauthorized: false, headers: { 'User-Agent': 'OpenAdmin-Monitor/1.0' } }, (response) => {
+    const request = lib.request(target, { method: 'GET', timeout, rejectUnauthorized: true, headers: { 'User-Agent': 'OpenAdmin-Monitor/1.0' } }, (response) => {
       response.resume();
       response.on('end', () => finish({ ok: true, status: response.statusCode, error: '' }));
       response.on('error', (error) => finish({ ok: false, status: null, error: error.message }));

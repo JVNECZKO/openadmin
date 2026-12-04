@@ -446,3 +446,10 @@ test('SEC-024 plain FTP backup is not silently accepted by the files module', ()
   const source = fs.readFileSync(path.join(process.cwd(), 'src/features/files.mjs'), 'utf8');
   assert.doesNotMatch(source, /ftp:\/\//);
 });
+
+test('site monitoring probes verify the TLS certificate', () => {
+  const source = fs.readFileSync(path.join(process.cwd(), 'src/provisioning.mjs'), 'utf8');
+  const probe = source.slice(source.indexOf('function probeHttpUrl'), source.indexOf('export async function checkSiteMonitoring'));
+  assert.match(probe, /rejectUnauthorized:\s*true/);
+  assert.doesNotMatch(probe, /rejectUnauthorized:\s*false/);
+});
