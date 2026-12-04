@@ -2641,3 +2641,21 @@ test('admin registrar page saves credentials without rendering the secret', asyn
   assert.doesNotMatch(after, /super-secret/);
   assert.match(after, /pk-test/);
 });
+
+test('public status page and JSON are available without login', async () => {
+  const page = await fetch(base + '/status');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('cache-control') || '', /max-age=60/);
+  const html = await page.text();
+  assert.match(html, /data-public-status/);
+  assert.match(html, /Panel i API/);
+  assert.doesNotMatch(html, /demouser|example\.com/);
+  const json = await (await fetch(base + '/status.json')).json();
+  assert.equal(Array.isArray(json.services), true);
+  assert.equal(json.services.some((service) => service.id === 'panel'), true);
+  assert.equal(json.services.some((service) => service.id === 'dns'), true);
+  const cookie = await loginAs('demoadmin');
+  const adminPage = await (await fetch(base + '/admin/status', { headers: { Cookie: cookie } })).text();
+  assert.match(adminPage, /Status publiczny/);
+  assert.match(adminPage, /Sprawdź teraz/);
+});

@@ -1,0 +1,36 @@
+# Public status page
+
+`/status` is a public, unauthenticated availability page for customers;
+`/status.json` is the machine-readable equivalent. Neither exposes customer
+names, domains, logs or internal addresses.
+
+## What is checked
+
+- **Panel i API** — the panel process is serving this page.
+- **Serwer WWW** — TCP 80 or 443.
+- **DNS** — TCP 53.
+- **Poczta** — TCP 25 or 993.
+- **Bazy danych** — TCP 3306.
+
+In sandbox mode only the panel is known; system services stay `unknown` rather
+than falsely red. On Linux the scheduler job `status.check` runs every five
+minutes and records one row per service in `status_checks`.
+
+## History
+
+The page shows the latest observation, average latency and 30-day uptime
+(percentage of known `ok` samples). Unknown observations are excluded from the
+percentage. Samples older than 120 days are pruned.
+
+## Operations
+
+Admin → **Status publiczny** (`/admin/status`) shows the table and a **Sprawdź
+teraz** button. The public endpoints cache for 60 seconds and the HTML refreshes
+every two minutes.
+
+## Limits
+
+- TCP checks confirm a listener, not application correctness.
+- No external probing or third-party monitoring service is used.
+- The status page itself is only as available as the panel; use an external
+  monitor for the panel URL if needed.

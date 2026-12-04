@@ -1,0 +1,84 @@
+// Public status page and uptime history.
+import { all, get, run, nowIso, setting } from './db.mjs';
+import { config } from './config.mjs';
+import { tcpProbe } from './health.mjs';
+import { systemProvider } from './providers/index.mjs';
+
+const SERVICES = [
+  { id: 'panel', label: 'Panel i API', description: 'Interfejs, REST API i logowanie' },
+  { id: 'web', label: 'Serwer WWW', description: 'Strony klientów i vhosty' },
+  { id: 'dns', label: 'DNS', description: 'Rozwiązywanie domen' },
+  { id: 'mail', label: 'Poczta', description: 'SMTP, IMAP i webmail' },
+  { id: 'database', label: 'Bazy danych', description: 'MariaDB / MySQL' },
+];
+
+export function statusServices() { return SERVICES; }
+
+function ensureTable() {
+  run(`CREATE TABLE IF NOT EXISTS status_checks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    service TEXT NOT NULL,
+    status TEXT NOT NULL,
+    latency_ms INTEGER,
+    created_at TEXT NOT NULL
+  )`);
+}
+
+export function uptimePercent(rows) {
+  const known = (rows || []).filter((row) => ['ok', 'degraded', 'down'].includes(row.status));
+  if (!known.length) return null;
+  const ok = known.filter((row) => row.status === 'ok').length;
+  return Math.round((ok / known.length) * 1000) / 10;
+}
+
+export async function runStatusCheck({ probe = tcpProbe, provider = systemProvider() } = {}) {
+  ensureTable();
+  const sandbox = provider.id !== 'linux';
+  const checks = [];
+  for (const service of SERVICES) {
+    if (service.id === 'panel') {
+      checks.push({ ...service, status: 'ok', latency_ms: 0 });
+      continue;
+    }
+    if (sandbox) {
+      checks.push({ ...service, status: 'unknown', latency_ms: null });
+      continue;
+    }
+    const ports = service.id === 'web' ? [80, 443] : service.id === 'dns' ? [53] : service.id === 'mail' ? [25, 993] : [3306];
+    const started = Date.now();
+    let ok = false;
+    for (const port of ports) { if (await probe(port)) { ok = true; break; } }
+    checks.push({ ...service, status: ok ? 'ok' : 'down', latency_ms: ok ? Date.now() - started : null });
+  }
+  for (const check of checks) run('INSERT INTO status_checks(service,status,latency_ms,created_at) VALUES(?,?,?,?)', check.id, check.status, check.latency_ms, nowIso());
+  run("DELETE FROM status_checks WHERE created_at < ?", new Date(Date.now() - 120 * 86400000).toISOString());
+  return { ok: true, checks };
+}
+
+export function statusSummary() {
+  ensureTable();
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
+  return SERVICES.map((service) => {
+    const rows = all('SELECT status,latency_ms,created_at FROM status_checks WHERE service = ? AND created_at >= ? ORDER BY id DESC LIMIT 500', service.id, since);
+    const latest = rows[0] || null;
+    const avg = rows.filter((row) => Number.isFinite(row.latency_ms)).map((row) => row.latency_ms);
+    return {
+      ...service,
+      status: latest?.status || 'unknown',
+      latency_ms: latest?.latency_ms ?? null,
+      checked_at: latest?.created_at || null,
+      uptime: uptimePercent(rows),
+      samples: rows.length,
+      avg_latency_ms: avg.length ? Math.round(avg.reduce((a, b) => a + b, 0) / avg.length) : null,
+    };
+  });
+}
+
+export function statusJson() {
+  return {
+    product: setting('brand_name', 'OpenAdmin'),
+    generated_at: nowIso(),
+    services: statusSummary(),
+    note: 'Sandbox checks only the panel; system services are unknown until OA_PROVIDER=linux.',
+  };
+}
