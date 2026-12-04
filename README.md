@@ -114,6 +114,116 @@ Full details: [docs/LINUX-DEPLOY.md](docs/LINUX-DEPLOY.md).
     node bin/openadmin.mjs start
     node bin/openadmin.mjs passwd admin --random
 
+## Usage
+
+The panel is a single Node process. After starting it, open the printed URL and
+sign in with the credentials created by the installer or demo seed.
+
+```bash
+# Local demo (simulated OS, real files and SQLite)
+OA_DEMO=1 OA_PORT=2222 node src/server.mjs
+
+# Production-style process
+OA_PROVIDER=linux OA_PORT=2222 OA_DATA_DIR=/var/lib/openadmin \
+  node src/server.mjs
+```
+
+Useful entry points:
+
+| What | Where |
+|---|---|
+| User dashboard, mail, files, domains | `/user` |
+| White-label customer portal | `/portal` |
+| Reseller customers, team and invoices | `/reseller`, `/reseller/team`, `/reseller/billing` |
+| Admin health, audit export and update center | `/admin/health`, `/admin/audit-export`, `/admin/updates-center` |
+| DirectAdmin-compatible API | `/CMD_API_DOMAIN` |
+| REST API and OpenAPI | `/api/v1/me`, `/api/v1/openapi.json` |
+| PWA manifest / offline shell | `/manifest.webmanifest`, `/offline` |
+
+A concrete REST example:
+
+```bash
+curl -u demouser:demo http://127.0.0.1:2222/api/v1/domains
+curl -u demoadmin:demo -X POST http://127.0.0.1:2222/api/v1/users \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"teamuser","email":"team@example.com","package":"default"}'
+```
+
+The CLI exposes the same operational entry points:
+
+```bash
+node bin/openadmin.mjs doctor
+node bin/openadmin.mjs passwd admin --random
+node bin/openadmin.mjs useradd customer --package default
+```
+
+## Configuration
+
+All settings are environment variables with safe defaults. The panel writes its
+own `secret.key` into `OA_DATA_DIR` (mode 0600); do not put that secret in
+environment variables or commit it.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OA_PORT` | `2222` | HTTP(S) listener port |
+| `OA_HOST` | `127.0.0.1` | Bind address; use `0.0.0.0` behind a trusted firewall/reverse proxy |
+| `OA_DATA_DIR` | `./data` | SQLite, sessions, backups and generated secrets |
+| `OA_PROVIDER` | `sandbox` | `sandbox` simulator or `linux` system provider |
+| `OA_DEMO` | `0` | Seed demo users and enable demo conveniences |
+| `OA_HTTPS` | `0` | Serve TLS directly; pair with `OA_CERT`/`OA_KEY` |
+| `OA_CERT`, `OA_KEY` | empty | PEM certificate and key paths |
+| `OA_SESSION_TTL` | `12` | Session lifetime in hours |
+| `OA_SERVER_NAME`, `OA_SERVER_IP` | hostname / `127.0.0.1` | Display name and default DNS address |
+| `OA_NS1`, `OA_NS2` | `ns1.<hostname>`, `ns2.<hostname>` | Default nameservers |
+| `OA_MYSQL_ADMIN_USER`, `OA_MYSQL_ADMIN_PASSWORD` | `root`, empty | MariaDB admin connection; never passed in argv |
+| `OA_MYSQL_SOCKET` or `OA_MYSQL_HOST`/`OA_MYSQL_PORT` | empty / `3306` | MariaDB transport |
+| `OA_MAX_UPLOAD_MB` | `64` | Shared upload ceiling |
+
+A systemd deployment normally uses an `EnvironmentFile`:
+
+```ini
+# /etc/openadmin/openadmin.env (mode 0600)
+OA_PROVIDER=linux
+OA_PORT=2222
+OA_HOST=127.0.0.1
+OA_DATA_DIR=/var/lib/openadmin
+OA_SERVER_NAME=panel.example.com
+OA_SERVER_IP=203.0.113.10
+
+# unit
+EnvironmentFile=/etc/openadmin/openadmin.env
+ExecStart=/usr/bin/node /usr/local/openadmin/src/server.mjs
+```
+
+Branding, update channel and mail/backup destinations are configured in the
+panel after first login; they are not hardcoded in the environment.
+
+## Limitations
+
+OpenAdmin reports what it cannot do instead of faking it:
+
+- **DNS clustering is not implemented.** Zones are rendered and deployed to the
+  local BIND; multi-node replication/failover is on the roadmap (see
+  `docs/PLATFORM-FEATURES.md`).
+- **Online payments:** Stripe Checkout is implemented; PayPal and bank-feed
+  reconciliation are not (see `docs/RESELLER-PORTAL.md`).
+- **WordPress staging** is a same-server clone with a separate database and an
+  unguessable path; it is not a separate vhost. `wp-cli` is required for
+  updates, and serialized URLs in existing content are not rewritten.
+- **Site audit** is static HTML/transport analysis, not Lighthouse and not real
+  Core Web Vitals (see `docs/SITE-AUDIT.md`).
+- **Log Center** is a bounded tail viewer (2,000 lines); backup tables show
+  bounded recent runs rather than an unbounded historical pager.
+- **PWA** installs and serves an offline shell, but Web Push/VAPID notifications
+  are not implemented.
+- **Sandbox provider** simulates service control; files and SQLite are real, but
+  systemd/BIND/Exim actions require `OA_PROVIDER=linux` and root.
+- The API and UI deliberately do not include a billing/accounting suite,
+  domain-registrar renewal automation or a payment gateway beyond Stripe.
+
+Known unsupported areas are tracked in [docs/PLATFORM-FEATURES.md](docs/PLATFORM-FEATURES.md)
+and [docs/CRUD-AUDIT.md](docs/CRUD-AUDIT.md).
+
 ## What is inside
 
 | Area | Included |
@@ -251,7 +361,7 @@ dependencies; the test suite is plain <code>node --test</code>.
 
     node --test tests/*.test.mjs
 
-The suite is **305/305 passing** locally and on the Debian container (Node 22,
+The suite is **370/370 passing** locally and on the Debian container (Node 22,
 no npm dependencies).
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
