@@ -1,0 +1,12 @@
+.git
+.github
+data
+node_modules
+site
+recon
+tests
+tools
+*.log
+.env
+.env.*
+build-info.json

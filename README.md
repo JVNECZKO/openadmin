@@ -101,6 +101,15 @@ Node.js if needed, writes a hardened systemd unit and prints a generated admin p
 
 Full details: [docs/LINUX-DEPLOY.md](docs/LINUX-DEPLOY.md).
 
+### Docker Compose
+
+    cp .env.example .env   # set OA_ADMIN_PASSWORD
+    docker compose up -d --build
+
+Open <http://127.0.0.1:2222>. The container runs as non-root, keeps its data in
+the `openadmin-data` volume and is limited to the sandbox provider. Details and
+caveats: [docs/CONTAINER.md](docs/CONTAINER.md).
+
 ### From a clone
 
     git clone https://github.com/JVNECZKO/openadmin.git
@@ -367,7 +376,7 @@ dependencies; the test suite is plain <code>node --test</code>.
 
     node --test tests/*.test.mjs
 
-The suite is **396/396 passing** locally and on the Debian container (Node 22,
+The suite is **398/398 passing** locally and on the Debian container (Node 22,
 no npm dependencies).
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
