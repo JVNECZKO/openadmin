@@ -1842,3 +1842,31 @@
     sync();
   });
 })();
+
+/* PWA: register the shell worker and offer installation when the browser allows. */
+(function () {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(function () { /* offline support is optional */ });
+  }
+  var installBtn = document.querySelector('[data-pwa-install]');
+  var promptEvent = null;
+  window.addEventListener('beforeinstallprompt', function (event) {
+    event.preventDefault();
+    promptEvent = event;
+    if (installBtn) installBtn.hidden = false;
+  });
+  if (installBtn) {
+    installBtn.addEventListener('click', function () {
+      if (!promptEvent) return;
+      promptEvent.prompt();
+      promptEvent.userChoice.finally(function () {
+        promptEvent = null;
+        installBtn.hidden = true;
+      });
+    });
+  }
+  window.addEventListener('appinstalled', function () {
+    if (installBtn) installBtn.hidden = true;
+    promptEvent = null;
+  });
+})();

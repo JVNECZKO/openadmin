@@ -2472,3 +2472,26 @@ test('user site audit page renders a scoped domain form', async () => {
   assert.match(html, /Uruchom audyt/);
   assert.match(html, /example\.com/);
 });
+
+test('PWA manifest, service worker and offline fallback are public and scoped', async () => {
+  const manifestRes = await fetch(base + '/manifest.webmanifest');
+  assert.equal(manifestRes.status, 200);
+  assert.match(manifestRes.headers.get('content-type') || '', /manifest\+json/);
+  const manifest = await manifestRes.json();
+  assert.equal(manifest.scope, '/');
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.icons.length >= 2, true);
+  const sw = await fetch(base + '/sw.js');
+  assert.equal(sw.status, 200);
+  assert.match(sw.headers.get('content-type') || '', /javascript/);
+  const script = await sw.text();
+  assert.match(script, /openadmin-shell-/);
+  assert.doesNotMatch(script, /caches\.put\(request, response\)/);
+  const offline = await fetch(base + '/offline');
+  assert.equal(offline.status, 200);
+  assert.match(await offline.text(), /Brak połączenia/);
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /rel="manifest"/);
+  assert.match(page, /data-pwa-install/);
+});

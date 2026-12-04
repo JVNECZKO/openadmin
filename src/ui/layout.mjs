@@ -281,6 +281,7 @@ function topbar({ user, level, path, csrf, notifications, title, notifyUrl = '' 
       </div>
       <span class="topbar-divider" aria-hidden="true"></span>
       <button class="icon-btn topbar-search-btn" type="button" data-open-search aria-label="${pl ? 'Szukaj stron i poleceń' : 'Search pages and commands'}">${icon('search', { size: 18 })}</button>
+      <button class="icon-btn" type="button" data-pwa-install hidden aria-label="${pl ? 'Zainstaluj panel jako aplikację' : 'Install panel as an app'}" title="${pl ? 'Zainstaluj panel jako aplikację' : 'Install panel as an app'}">${icon('download', { size: 18 })}</button>
       <a class="icon-btn" href="/help" aria-label="${pl ? 'Pomoc i dokumentacja' : 'Help and documentation'}" title="${pl ? 'Pomoc i dokumentacja' : 'Help and documentation'}">${icon('info', { size: 18 })}</a>
       <a class="icon-btn bell-btn" href="/${level}/messages" data-bell
         aria-label="${pl ? 'Powiadomienia' : 'Notifications'}${count ? (pl ? ` (${count} nieprzeczytane)` : ` (${count} unread)`) : ''}"
@@ -351,6 +352,8 @@ export function renderPage({
   <meta name="csrf-token" content="${csrf}">
   <title>${docTitle}</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/pwa-192.png">
   <link rel="stylesheet" href="/assets/app.css?v=${VERSION}">
   <script>try{var m=localStorage.getItem('oa_theme');if(m==='dark'||(!m&&window.matchMedia('(prefers-color-scheme: dark)').matches&&localStorage.getItem('oa_theme')!=='light'))document.documentElement.dataset.mode='dark';}catch(e){}</script>
 </head>
@@ -431,6 +434,8 @@ export function renderLogin({ message = '', error = '', csrf = '', serverName = 
   <meta name="csrf-token" content="${csrf}">
   <title>${t('Sign in', 'Zaloguj się')} · ${setting('brand_name', 'OpenAdmin')}</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/pwa-192.png">
   <link rel="stylesheet" href="/assets/app.css?v=${VERSION}">
   <script>try{var m=localStorage.getItem('oa_theme');if(m==='dark'||(!m&&window.matchMedia('(prefers-color-scheme: dark)').matches&&localStorage.getItem('oa_theme')!=='light'))document.documentElement.dataset.mode='dark';}catch(e){}</script>
 </head>

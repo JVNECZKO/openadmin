@@ -14,6 +14,7 @@ import { parseCookies, parseForm, LEVELS } from './util.mjs';
 import { sendHtml, sendJson, redirect } from './ui/respond.mjs';
 import { renderLogin, renderError } from './ui/layout.mjs';
 import { registerAuthRoutes } from './routes/auth.mjs';
+import { register as registerPwa } from './features/pwa.mjs';
 import { register as registerMailConfig } from './features/mailconfig.mjs';
 import { registerUserRoutes } from './routes/user.mjs';
 import { registerResellerRoutes } from './routes/reseller.mjs';
@@ -394,6 +395,7 @@ export function bootstrap({ quiet = false } = {}) {
 }
 
 export function createApp() {
+  registerPwa(router);
   registerAuthRoutes(router);
   registerUserRoutes(router);
   registerResellerRoutes(router);
