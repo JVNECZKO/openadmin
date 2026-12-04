@@ -672,7 +672,7 @@ const FALLBACK_CONTRAST = String.raw`(() => {
 const CRITICAL = {
   admin: [
     '/admin', '/admin/users', '/admin/users/create', '/admin/users/quick', '/admin/settings', '/admin/security',
-    '/admin/health', '/admin/usage-forecast', '/admin/import', '/admin/automation', '/admin/backup-center', '/admin/web-apps', '/admin/api-keys',
+    '/admin/health', '/admin/usage-forecast', '/admin/import', '/admin/dns-import', '/admin/automation', '/admin/backup-center', '/admin/web-apps', '/admin/api-keys',
     '/admin/system-info', '/admin/services', '/admin/log-center', '/admin/mail', '/admin/updates-center',
     '/compat/admin/netdata', '/compat/admin/rspamd', '/help',
   ],
@@ -688,7 +688,7 @@ const CRITICAL = {
 };
 const SHOT_ROUTES = new Set([
   '/admin', '/admin/users/create', '/admin/users/quick', '/admin/settings', '/admin/security', '/admin/health', '/admin/backup-center',
-  '/admin/automation', '/admin/usage-forecast', '/admin/import', '/admin/web-apps', '/reseller', '/reseller/users/create', '/reseller/users/quick', '/reseller/domains',
+  '/admin/automation', '/admin/usage-forecast', '/admin/import', '/admin/dns-import', '/admin/web-apps', '/reseller', '/reseller/users/create', '/reseller/users/quick', '/reseller/domains',
   '/reseller/packages/create', '/reseller/billing', '/user', '/user/app-catalog', '/user/passkeys', '/user/email', '/user/email/new', '/portal',
   '/user/databases/create', '/user/files', '/user/statistics', '/user/domains/create', '/help', '/login',
 ]);

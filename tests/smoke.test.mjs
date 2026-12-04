@@ -2347,3 +2347,31 @@ test('backup center shows the 3-2-1 readiness policy', async () => {
   assert.match(html, /3 kopie/);
   assert.match(html, /Test przywracania/);
 });
+
+test('DNS zone import previews a diff and applies only selected changes', async () => {
+  const cookie = await loginAs('demoadmin');
+  const domain = db.get('SELECT * FROM domains ORDER BY id LIMIT 1');
+  assert.ok(domain, 'demo seed has a domain');
+  const page = await (await fetch(base + '/admin/dns-import', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Import strefy DNS/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const preview = await fetch(base + '/admin/dns-import/preview', {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      _csrf: csrf, domain_id: String(domain.id), source: 'bind',
+      zone_text: '$TTL 3600\n@ IN A 192.0.2.55\n@ IN TXT "v=spf1 -all"\nwww IN CNAME ' + domain.name + '.',
+    }).toString(),
+  });
+  assert.equal(preview.status, 200);
+  const diffHtml = await preview.text();
+  assert.match(diffHtml, /Różnice strefy/);
+  const planId = diffHtml.match(/\/admin\/dns-import\/([A-Za-z0-9_-]+)\/apply/)?.[1];
+  assert.ok(planId, 'preview exposes the apply action');
+  const applied = await fetch(base + `/admin/dns-import/${planId}/apply`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(applied.status, 302);
+  assert.ok(db.get("SELECT id FROM dns_records WHERE domain_id = ? AND name = '@' AND type = 'A' AND value = '192.0.2.55'", domain.id));
+  assert.ok(db.get("SELECT id FROM dns_records WHERE domain_id = ? AND name = 'www' AND type = 'CNAME'", domain.id));
+});

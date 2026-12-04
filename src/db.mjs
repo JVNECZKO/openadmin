@@ -211,6 +211,17 @@ CREATE TABLE IF NOT EXISTS backups (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS dns_import_plans (
+  id TEXT PRIMARY KEY,
+  actor TEXT NOT NULL,
+  domain_id INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  applied_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS migration_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor TEXT NOT NULL,

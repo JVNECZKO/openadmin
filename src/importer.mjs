@@ -118,7 +118,7 @@ export function analyze(dir) {
   };
 }
 
-function parseZone(text) {
+export function parseZone(text) {
   const out = [];
   for (const line of text.split('\n')) {
     const clean = line.replace(/;.*$/, '').trim();
