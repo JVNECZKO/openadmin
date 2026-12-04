@@ -62,7 +62,8 @@ Configure a signed failover webhook. On a state transition the panel sends:
 
 The JSON contains the previous state and a `recommendation.point_ns_to` host.
 The secret signs the body with `X-OpenAdmin-Signature: sha256=...`. A trusted
-external controller or registrar integration performs the actual NS change.
+external controller can perform the NS change; the built-in registrar page can
+do it directly for Porkbun/GoDaddy (see `docs/REGISTRAR.md`).
 
 ## Registrar failover
 

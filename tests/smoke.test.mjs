@@ -2625,3 +2625,19 @@ test('DNS TSIG key replaces IP transfer ACL and is not shown back', async () => 
   assert.match(secondaryConf, /masters \{ 203\.0\.113\.20|masters \{ 127\.0\.0\.1/);
   assert.match(secondaryConf, /key "openadmin-transfer"/);
 });
+
+test('admin registrar page saves credentials without rendering the secret', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/registrar', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Rejestrator i delegacja/);
+  assert.match(page, /Ręczna delegacja NS/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const saved = await fetch(base + '/admin/registrar/config', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, provider: 'porkbun', api_key: 'pk-test', secret: 'super-secret', auto_failover: '1' }).toString(),
+  });
+  assert.equal(saved.status, 302);
+  const after = await (await fetch(base + '/admin/registrar', { headers: { Cookie: cookie } })).text();
+  assert.doesNotMatch(after, /super-secret/);
+  assert.match(after, /pk-test/);
+});

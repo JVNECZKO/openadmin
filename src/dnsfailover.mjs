@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { setting, setSetting, nowIso, get, audit } from './db.mjs';
 import { encryptSecret, decryptSecret } from './secrets.mjs';
 import { safeFetch } from './outbound.mjs';
+import { registrarConfig, applyFailoverDelegation } from './registrar.mjs';
 import { systemProvider } from './providers/index.mjs';
 import { testNode, listNodes } from './dnscluster.mjs';
 
@@ -91,10 +92,16 @@ export async function checkDnsFailover({ probe = testNode } = {}) {
   }
   const previous = storedFailoverState();
   const state = assessDnsFailover({ localOk, peers });
-  const webhook = state.state !== previous?.state || state.active
-    ? await dispatchFailoverWebhook(buildFailoverEvent(state, previous))
+  let delegation = null;
+  const transition = state.state !== previous?.state;
+  const target = peers.find((peer) => peer.ok);
+  if (state.active && transition && target && registrarConfig().auto_failover) {
+    delegation = await applyFailoverDelegation({ secondary: target.host, primaryNs: setting('ns2', '') });
+  }
+  const webhook = transition || state.active
+    ? await dispatchFailoverWebhook({ ...buildFailoverEvent(state, previous), delegation })
     : null;
-  setSetting('dns_cluster_health', JSON.stringify({ ...state, peers, webhook, nodes: nodes.map((n) => ({ id: n.id, name: n.name, host: n.host })) }));
+  setSetting('dns_cluster_health', JSON.stringify({ ...state, peers, webhook, delegation, nodes: nodes.map((n) => ({ id: n.id, name: n.name, host: n.host })) }));
   if (state.state !== 'healthy') {
     try {
       const admin = get("SELECT id FROM users WHERE level = 'admin' ORDER BY id LIMIT 1");
