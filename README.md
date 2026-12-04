@@ -221,6 +221,8 @@ OpenAdmin reports what it cannot do instead of faking it:
   updates, and serialized URLs in existing content are not rewritten.
 - **Site audit** is static HTML/transport analysis, not Lighthouse and not real
   Core Web Vitals (see `docs/SITE-AUDIT.md`).
+- **DMARC aggregate reports** — local XML parsing, weighted pass/fail and top
+  failing sources.
 - **Customer timeline** — reseller-scoped audit view for one account, its domains
   and actions taken by the customer.
 - **Encrypted backup uploads** — AES-256-GCM copy for remote destinations;
@@ -376,7 +378,7 @@ dependencies; the test suite is plain <code>node --test</code>.
 
     node --test tests/*.test.mjs
 
-The suite is **398/398 passing** locally and on the Debian container (Node 22,
+The suite is **400/400 passing** locally and on the Debian container (Node 22,
 no npm dependencies).
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.

@@ -2712,3 +2712,17 @@ test('reseller sees a scoped customer timeline', async () => {
   assert.match(html, /Domena i DNS/);
   assert.match(html, /198\.51\.100\.4/);
 });
+
+test('user DMARC page parses an aggregate report for an owned domain', async () => {
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + '/user/dmarc', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Raporty DMARC/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const xml = '<feedback><report_metadata><org_name>test</org_name><report_id>r</report_id><date_begin>1</date_begin><date_end>2</date_end></report_metadata><policy_published><domain>example.com</domain><p>none</p></policy_published><record><row><source_ip>203.0.113.5</source_ip><count>2</count></row><auth_results><spf><result>pass</result></spf></auth_results></record></feedback>';
+  const saved = await fetch(base + '/user/dmarc', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, domain: 'example.com', xml }).toString(),
+  });
+  assert.equal(saved.status, 302);
+  assert.equal(db.get("SELECT COUNT(*) n FROM dmarc_reports WHERE domain='example.com'").n, 1);
+});

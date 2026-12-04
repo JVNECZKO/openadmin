@@ -854,6 +854,19 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   last_seen TEXT
 );
 
+CREATE TABLE IF NOT EXISTS dmarc_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  domain TEXT NOT NULL,
+  report_id TEXT,
+  org_name TEXT,
+  date_begin TEXT,
+  date_end TEXT,
+  policy TEXT,
+  records TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
