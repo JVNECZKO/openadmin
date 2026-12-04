@@ -19,6 +19,14 @@ Each secondary is added as a host/IP. Saving a node:
 The secondary must have a matching BIND `type slave` zone with the panel as its
 master. The panel does not install BIND or rewrite the remote named.conf.
 
+## TSIG
+
+Set a TSIG key name, algorithm (`hmac-sha256`, `hmac-sha512` or `hmac-sha1`) and
+base64 secret. The generated `named.conf.openadmin` then contains the key stanza
+and `allow-transfer { key "name"; };` instead of an IP ACL. The secret is stored
+encrypted and the rendered configuration is written with mode 0640. The secret
+is never rendered back into HTML.
+
 ## Zone sync
 
 - **Test SOA** queries the first zone's SOA at the peer.

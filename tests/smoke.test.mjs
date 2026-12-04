@@ -2578,3 +2578,19 @@ test('API key actions deny endpoints outside the selected area', async () => {
   const email = await fetch(base + '/api/v1/email', { headers: { 'X-API-Key': secret } });
   assert.equal(email.status, 401);
 });
+
+test('DNS TSIG key replaces IP transfer ACL and is not shown back', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/dns-cluster', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const saved = await fetch(base + '/admin/dns-cluster/tsig', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, name: 'openadmin-transfer', algorithm: 'hmac-sha256', secret: 'c2VjcmV0LXRzaWctYmFzZTY0' }).toString(),
+  });
+  assert.equal(saved.status, 302);
+  const conf = fs.readFileSync(path.join(dataDir, 'dns', 'named.conf.openadmin'), 'utf8');
+  assert.match(conf, /key "openadmin-transfer"/);
+  assert.match(conf, /allow-transfer \{ key "openadmin-transfer"; \}/);
+  const rendered = await (await fetch(base + '/admin/dns-cluster', { headers: { Cookie: cookie } })).text();
+  assert.doesNotMatch(rendered, /c2VjcmV0LXRzaWctYmFzZTY0/);
+});

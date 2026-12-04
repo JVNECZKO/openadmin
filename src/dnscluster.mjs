@@ -3,11 +3,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { all, get, run, setting, setSetting, nowIso, audit } from './db.mjs';
+import { encryptSecret, decryptSecret } from './secrets.mjs';
 import { zoneDir, deployZones } from './dns.mjs';
 
 const HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$|^(?:\d{1,3}\.){3}\d{1,3}$/i;
 const USER = /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/;
 const SAFE_DIR = /^\/[A-Za-z0-9._/-]{1,200}$/;
+
+export function tsigState() {
+  try {
+    const raw = JSON.parse(setting('dns_tsig', '') || 'null') || {};
+    return { name: String(raw.name || ''), algorithm: ['hmac-sha256', 'hmac-sha512', 'hmac-sha1'].includes(raw.algorithm) ? raw.algorithm : 'hmac-sha256', secret_set: !!raw.secret };
+  } catch { return { name: '', algorithm: 'hmac-sha256', secret_set: false }; }
+}
+
+export function saveTsig(input = {}, actor = 'admin') {
+  const name = String(input.name || '').trim();
+  const algorithm = ['hmac-sha256', 'hmac-sha512', 'hmac-sha1'].includes(input.algorithm) ? input.algorithm : 'hmac-sha256';
+  const incoming = String(input.secret || '').trim();
+  if (!name && !incoming) { run("DELETE FROM settings WHERE key = 'dns_tsig'"); try { deployZones(); } catch { /* best effort */ } return { ok: true }; }
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(name)) return { ok: false, error: 'Nieprawidłowa nazwa klucza TSIG' };
+  const existing = (() => { try { return JSON.parse(setting('dns_tsig', '') || 'null') || {}; } catch { return {}; } })();
+  const secret = incoming ? encryptSecret(incoming) : existing.secret;
+  if (!secret) return { ok: false, error: 'Podaj sekret TSIG (base64)' };
+  setSetting('dns_tsig', JSON.stringify({ name, algorithm, secret }));
+  try { deployZones(); } catch { /* configuration remains saved */ }
+  try { audit(actor, 'admin', 'dns.tsig.save', name, ''); } catch { /* best effort */ }
+  return { ok: true };
+}
 
 export function listNodes() {
   return all('SELECT * FROM dns_cluster_nodes ORDER BY id');
