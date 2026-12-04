@@ -39,6 +39,18 @@ The automation job `dns.health` runs every five minutes:
 **Sprawdź failover teraz** performs the same check on demand. This is
 readiness/monitoring; it does not change the registrar delegation:
 
+## Webhook controller
+
+Configure a signed failover webhook. On a state transition the panel sends:
+
+- `dns.failover.activate` when the primary is down and a secondary answers,
+- `dns.failover.critical` when nothing answers,
+- `dns.failover.healthy` on recovery.
+
+The JSON contains the previous state and a `recommendation.point_ns_to` host.
+The secret signs the body with `X-OpenAdmin-Signature: sha256=...`. A trusted
+external controller or registrar integration performs the actual NS change.
+
 ## Registrar failover
 
 Multiple NS records at the registrar are the failover mechanism. This page
