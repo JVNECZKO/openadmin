@@ -14,6 +14,24 @@ customers at `/portal`.
 Branding is stored per reseller under the `reseller_brand:<username>` setting.
 An unconfigured reseller falls back to the global panel brand.
 
+## Online payments
+
+The reseller can choose **Stripe Checkout** in the payment settings. The secret
+key is encrypted with the panel key, never returned to the browser, and is
+validated as `sk_test_…` or `sk_live_…`. An unpaid invoice in the customer
+portal then gets a **Zapłać online** button.
+
+- The panel creates a Stripe Checkout Session server-side; the browser is
+  redirected to Stripe's hosted checkout.
+- On return, the panel retrieves the Session and accepts it only when Stripe
+  reports `payment_status=paid`, the invoice metadata matches, and the amount
+  and currency equal the invoice.
+- **Synchronizuj płatności** on the reseller billing page reconciles all unpaid
+  Stripe invoices and records confirmed payments.
+- Manual transfer is still supported; the reseller can mark an invoice paid.
+- PayPal and a direct bank feed are not implemented in this release. Stripe is
+  the only automatic gateway; manual remains the fallback.
+
 ## Invoices
 
 - The reseller selects one of their own customers, an amount, currency and due

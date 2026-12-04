@@ -99,6 +99,30 @@ export function createInvoice({ reseller, userId, amountCents, currency = 'PLN',
   return { ok: true, id: Number(result.lastInsertRowid), number };
 }
 
+export function setInvoicePayment(invoiceId, { provider = 'stripe', ref = '', url = '' } = {}) {
+  const invoice = get('SELECT * FROM invoices WHERE id = ?', Number(invoiceId));
+  if (!invoice) return { ok: false, error: 'Nie znaleziono faktury' };
+  run('UPDATE invoices SET payment_provider = ?, payment_ref = ?, payment_url = ? WHERE id = ?', provider, ref, url, invoice.id);
+  return { ok: true };
+}
+
+export function paymentInvoiceForUser(userId, invoiceId) {
+  return get('SELECT * FROM invoices WHERE id = ? AND user_id = ?', Number(invoiceId), Number(userId));
+}
+
+export function markInvoicePaidByCustomer(userId, invoiceId, reference = '') {
+  const invoice = paymentInvoiceForUser(userId, invoiceId);
+  if (!invoice) return { ok: false, error: 'Nie znaleziono faktury' };
+  if (invoice.status === 'paid') return { ok: true, already: true };
+  run("UPDATE invoices SET status = 'paid', paid_at = ?, payment_ref = COALESCE(NULLIF(?, ''), payment_ref) WHERE id = ?", nowIso(), String(reference || ''), invoice.id);
+  try { audit(invoice.reseller, 'reseller', 'invoice.paid.online', invoice.number, ''); } catch { /* best effort */ }
+  return { ok: true };
+}
+
+export function unpaidStripeInvoices(reseller) {
+  return all("SELECT * FROM invoices WHERE reseller = ? AND status != 'paid' AND payment_provider = 'stripe' AND payment_ref IS NOT NULL ORDER BY id", String(reseller || ''));
+}
+
 export function markInvoicePaid(reseller, invoiceId) {
   const invoice = get('SELECT * FROM invoices WHERE id = ? AND reseller = ?', Number(invoiceId), String(reseller || ''));
   if (!invoice) return { ok: false, error: 'Nie znaleziono faktury' };

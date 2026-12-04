@@ -410,6 +410,15 @@ test('reseller white-label portal shows invoices and accepts customer tickets', 
   }, resellerCookie);
   assert.equal(branded.status, 302);
 
+  const stripeSecret = `sk_test_${'a'.repeat(24)}`;
+  const paymentConfig = await form('/reseller/billing/payments', {
+    _csrf: token, provider: 'stripe', stripe_secret: stripeSecret,
+  }, resellerCookie);
+  assert.equal(paymentConfig.status, 302);
+  const configHtml = (await getPage('/reseller/billing')).html;
+  assert.doesNotMatch(configHtml, new RegExp(stripeSecret));
+  assert.match(configHtml, /Stripe/);
+
   const before = db.get('SELECT COUNT(*) n FROM invoices').n;
   const invoice = await form('/reseller/billing/invoices', {
     _csrf: token, user_id: String(client.id), amount: '49.00', currency: 'PLN', due_at: '2030-12-31', note: 'Hosting miesięczny',
@@ -435,6 +444,7 @@ test('reseller white-label portal shows invoices and accepts customer tickets', 
   assert.match(portal.html, /Przelew w 7 dni/);
   assert.doesNotMatch(portal.html, /OpenAdmin/);
   assert.match(portal.html, /name="subject"/);
+  assert.match(portal.html, /Zapłać online/);
 
   const ticket = await form('/portal/tickets', {
     _csrf: csrf(portal.html), subject: `Portal ticket ${stamp}`, department: 'billing', message: 'Proszę o fakturę.',

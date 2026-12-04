@@ -2,7 +2,7 @@
 import { all } from '../db.mjs';
 import { limitsFor } from '../auth.mjs';
 import { usageSeries } from '../core/access.mjs';
-import { formatBytes, formatDate } from '../util.mjs';
+import { formatBytes } from '../util.mjs';
 import { html as h } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, badge, alert, emptyState } from '../ui/components.mjs';

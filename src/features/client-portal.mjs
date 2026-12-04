@@ -7,7 +7,9 @@ import { card, table, badge, alert, emptyState } from '../ui/components.mjs';
 import {
   brandFor, saveBrand, customerScope, invoicesForUser, invoicesForReseller,
   invoiceStatus, money, createInvoice, markInvoicePaid, CURRENCIES,
+  setInvoicePayment, paymentInvoiceForUser, markInvoicePaidByCustomer, unpaidStripeInvoices,
 } from '../clientportal.mjs';
+import { paymentConfig, savePaymentConfig, stripeSecret, createStripeCheckout, retrieveStripeSession, reconcileStripeSession } from '../payments.mjs';
 
 const R = '/reseller/billing';
 
@@ -53,7 +55,10 @@ function portalBody(ctx, brand) {
       </section>
       <section class="portal-card">
         <div class="spread"><h2>Faktury</h2><span class="small muted">${invoices.length}</span></div>
-        ${invoices.length ? h`<div class="portal-list">${invoices.map((invoice) => h`<div class="portal-row"><div><strong>${invoice.number}</strong><span class="small muted">${formatDate(invoice.issued_at)}${invoice.due_at ? ` · termin ${formatDate(invoice.due_at)}` : ''}</span></div><div class="row">${invoiceBadge(invoice)}<strong>${money(invoice.amount_cents, invoice.currency)}</strong></div></div>`)}</div>` : emptyState('Brak faktur.', { icon: 'archive' })}
+        ${invoices.length ? h`<div class="portal-list">${invoices.map((invoice) => {
+          const pay = paymentConfig(invoice.reseller);
+          return h`<div class="portal-row"><div><strong>${invoice.number}</strong><span class="small muted">${formatDate(invoice.issued_at)}${invoice.due_at ? ` · termin ${formatDate(invoice.due_at)}` : ''}</span></div><div class="row">${invoiceBadge(invoice)}<strong>${money(invoice.amount_cents, invoice.currency)}</strong>${invoice.status !== 'paid' && pay.provider === 'stripe' ? h`<form method="post" action="/portal/invoices/${invoice.id}/pay" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-primary btn-sm" type="submit">Zapłać online</button></form>` : ''}</div></div>`;
+        })}</div>` : emptyState('Brak faktur.', { icon: 'archive' })}
         ${brand.payment_instructions ? h`<p class="small muted mt-12">${brand.payment_instructions}</p>` : ''}
       </section>
     </div>
@@ -70,6 +75,11 @@ function portalBody(ctx, brand) {
       </form>
       ${tickets.length ? h`<div class="portal-list mt-18">${tickets.map((ticket) => h`<div class="portal-row"><div><strong>#${ticket.id} · ${ticket.subject}</strong><span class="small muted">${formatDate(ticket.created_at)} · ${ticket.department}</span></div>${badge(ticket.status, ticket.status === 'closed' ? 'muted' : ticket.status === 'answered' ? 'ok' : 'warn')}</div>`)}</div>` : h`<p class="small muted mt-12">Brak zgłoszeń. Pierwsze możesz wysłać powyżej.</p>`}
     </section>`;
+}
+
+function requestOrigin(ctx) {
+  const host = String(ctx.req.headers.host || '').replace(/[^A-Za-z0-9.:[\]-]/g, '');
+  return `${ctx.secure ? 'https' : 'http'}://${host}`;
 }
 
 export function register(router) {
@@ -92,6 +102,41 @@ export function register(router) {
     run('INSERT INTO ticket_messages(ticket_id,author,level,body,created_at) VALUES(?,?,?,?,?)', Number(ticket.lastInsertRowid), ctx.user.username, 'user', message, nowIso());
     return ctx.redirect('/portal?flash=Zg%C5%82oszenie%20wys%C5%82ane');
   });
+
+  router.post('/portal/invoices/:id/pay', async (ctx) => {
+    if (!ctx.user) return ctx.redirect('/login');
+    const invoice = paymentInvoiceForUser(ctx.user.id, ctx.params.id);
+    if (!invoice) return ctx.redirect('/portal?flash=Nie%20znaleziono%20faktury&type=error');
+    if (invoice.status === 'paid') return ctx.redirect('/portal?flash=Faktura%20jest%20ju%C5%BC%20op%C5%82acona');
+    const config = paymentConfig(invoice.reseller);
+    if (config.provider !== 'stripe') return ctx.redirect('/portal?flash=P%C5%82atno%C5%9B%C4%87%20online%20nie%20jest%20w%C5%82%C4%85czona&type=error');
+    const secret = stripeSecret(invoice.reseller);
+    const origin = requestOrigin(ctx);
+    const checkout = await createStripeCheckout({
+      secret,
+      invoice,
+      customerEmail: ctx.user.email || '',
+      successUrl: `${origin}/portal/payments/return?session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl: `${origin}/portal?payment=cancelled`,
+    });
+    if (!checkout.ok) return ctx.redirect('/portal?flash=' + encodeURIComponent(checkout.error) + '&type=error');
+    setInvoicePayment(invoice.id, { provider: 'stripe', ref: checkout.id, url: checkout.url });
+    return ctx.redirect(checkout.url);
+  });
+
+  router.get('/portal/payments/return', async (ctx) => {
+    if (!ctx.user) return ctx.redirect('/login');
+    const sessionId = String(ctx.query.session_id || '');
+    if (!sessionId) return ctx.redirect('/portal?flash=Brak%20identyfikatora%20p%C5%82atno%C5%9Bci&type=error');
+    const invoice = all('SELECT * FROM invoices WHERE user_id = ? AND payment_ref = ?', ctx.user.id, sessionId)[0];
+    if (!invoice) return ctx.redirect('/portal?flash=Nie%20znaleziono%20p%C5%82atno%C5%9Bci&type=error');
+    const retrieved = await retrieveStripeSession({ secret: stripeSecret(invoice.reseller), sessionId });
+    if (!retrieved.ok) return ctx.redirect('/portal?flash=' + encodeURIComponent(retrieved.error) + '&type=error');
+    const reconciled = reconcileStripeSession(invoice, retrieved.session);
+    if (!reconciled.ok) return ctx.redirect('/portal?flash=' + encodeURIComponent(reconciled.error) + '&type=error');
+    markInvoicePaidByCustomer(ctx.user.id, invoice.id, sessionId);
+    return ctx.redirect('/portal?flash=Dzi%C4%99kujemy%2C%20p%C5%82atno%C5%9B%C4%87%20potwierdzona');
+  });
 }
 
 export function registerResellerBilling(router) {
@@ -99,6 +144,7 @@ export function registerResellerBilling(router) {
     const customers = customerScope(ctx.user.username);
     const invoices = invoicesForReseller(ctx.user.username);
     const brand = brandFor(ctx.user.username);
+    const payments = paymentConfig(ctx.user.username);
     const body = h`
       <div class="grid grid-2">
         ${card('Marka portalu klienta', h`<form method="post" action="${R}/branding" class="oa-form">
@@ -113,6 +159,15 @@ export function registerResellerBilling(router) {
           <div class="field"><label class="field-label" for="pb-footer">Stopka portalu</label><input id="pb-footer" name="footer" value="${brand.footer}" maxlength="300"></div>
           <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz markę</button><a class="btn btn-secondary" href="/portal">Podgląd portalu</a></div>
         </form>`, { sub: 'Klient widzi nazwę, logo, wsparcie i instrukcje płatności.' })}
+        ${card('Płatności online', h`<form method="post" action="${R}/payments" class="oa-form">
+          <input type="hidden" name="_csrf" value="${ctx.csrf}">
+          <div class="form-grid">
+            <div class="field"><label class="field-label" for="pay-provider">Dostawca</label><select id="pay-provider" name="provider"><option value="manual" ${payments.provider === 'manual' ? 'selected' : ''}>Ręczne oznaczanie</option><option value="stripe" ${payments.provider === 'stripe' ? 'selected' : ''}>Stripe Checkout</option></select></div>
+            <div class="field"><label class="field-label" for="pay-secret">Tajny klucz Stripe</label><input id="pay-secret" name="stripe_secret" type="password" placeholder="${payments.stripe_secret_set ? 'klucz zapisany — wpisz nowy, aby zmienić' : 'sk_test_… lub sk_live_…'}" autocomplete="new-password"></div>
+          </div>
+          <p class="small muted">Klucz jest szyfrowany w bazie i nigdy nie wraca do przeglądarki. Płatność tworzy Checkout Session; faktura zostaje opłacona po potwierdzeniu przez Stripe.</p>
+          <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz płatności</button>${payments.provider === 'stripe' ? h`<button class="btn btn-secondary" type="submit" formaction="${R}/reconcile">Synchronizuj płatności</button>` : ''}</div>
+        </form>`, { sub: payments.stripe_secret_set ? `Stripe ${payments.stripe_mode || ''} · klucz skonfigurowany` : 'Klucz Stripe nie jest skonfigurowany' })}
         ${card('Nowa faktura', h`${!customers.length ? alert('Najpierw dodaj klienta.', 'warn') : h`<form method="post" action="${R}/invoices" class="oa-form">
           <input type="hidden" name="_csrf" value="${ctx.csrf}">
           <div class="form-grid">
@@ -142,6 +197,26 @@ export function registerResellerBilling(router) {
   router.post(`${R}/branding`, (ctx) => {
     const result = saveBrand(ctx.user.username, ctx.body, ctx.user.username);
     return ctx.redirect(`${R}?flash=${encodeURIComponent(result.ok ? 'Marka portalu zapisana' : result.error)}${result.ok ? '' : '&type=error'}`);
+  });
+
+  router.post(`${R}/payments`, (ctx) => {
+    const result = savePaymentConfig(ctx.user.username, ctx.body, ctx.user.username);
+    return ctx.redirect(`${R}?flash=${encodeURIComponent(result.ok ? 'Płatności zapisane' : result.error)}${result.ok ? '' : '&type=error'}`);
+  });
+
+  router.post(`${R}/reconcile`, async (ctx) => {
+    const secret = stripeSecret(ctx.user.username);
+    if (!secret) return ctx.redirect(`${R}?flash=Stripe%20nie%20jest%20skonfigurowany&type=error`);
+    let paid = 0; let checked = 0; const errors = [];
+    for (const invoice of unpaidStripeInvoices(ctx.user.username)) {
+      checked++;
+      const retrieved = await retrieveStripeSession({ secret, sessionId: invoice.payment_ref });
+      if (!retrieved.ok) { errors.push(`${invoice.number}: ${retrieved.error}`); continue; }
+      const result = reconcileStripeSession(invoice, retrieved.session);
+      if (result.ok) { markInvoicePaidByCustomer(invoice.user_id, invoice.id, invoice.payment_ref); paid++; }
+    }
+    const message = `Sprawdzono ${checked} faktur, opłacono ${paid}${errors.length ? `; błędy: ${errors.slice(0, 2).join('; ')}` : ''}`;
+    return ctx.redirect(`${R}?flash=${encodeURIComponent(message)}${errors.length ? '&type=error' : ''}`);
   });
 
   router.post(`${R}/invoices`, (ctx) => {

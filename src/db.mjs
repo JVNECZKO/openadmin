@@ -234,7 +234,10 @@ CREATE TABLE IF NOT EXISTS invoices (
   issued_at TEXT NOT NULL,
   due_at TEXT,
   paid_at TEXT,
-  note TEXT
+  note TEXT,
+  payment_provider TEXT,
+  payment_ref TEXT,
+  payment_url TEXT
 );
 
 CREATE TABLE IF NOT EXISTS ticket_messages (
@@ -937,6 +940,12 @@ export function getDb() {
       updateSession.run(hash, hash, nowIso(), row.rowid);
     }
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash) WHERE token_hash IS NOT NULL');
+    const invoiceCols = db.prepare('PRAGMA table_info(invoices)').all();
+    if (invoiceCols.length) {
+      if (!invoiceCols.some((c) => c.name === 'payment_provider')) db.exec('ALTER TABLE invoices ADD COLUMN payment_provider TEXT');
+      if (!invoiceCols.some((c) => c.name === 'payment_ref')) db.exec('ALTER TABLE invoices ADD COLUMN payment_ref TEXT');
+      if (!invoiceCols.some((c) => c.name === 'payment_url')) db.exec('ALTER TABLE invoices ADD COLUMN payment_url TEXT');
+    }
   } catch { /* table created by schema */ }
   return db;
 }
