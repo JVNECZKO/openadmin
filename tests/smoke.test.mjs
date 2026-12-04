@@ -2699,3 +2699,16 @@ test('user backup encryption settings never echo the passphrase', async () => {
   const row = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'backup_encryption:demouser'").value);
   assert.equal(row.enabled, true);
 });
+
+test('reseller sees a scoped customer timeline', async () => {
+  const customer = db.get("SELECT * FROM users WHERE username = 'demouser'");
+  db.run('INSERT INTO audit_log(actor,level,action,target,ip,created_at) VALUES(?,?,?,?,?,?)', 'demoreseller', 'reseller', 'domain.update', 'example.com', '198.51.100.4', db.nowIso());
+  const cookie = await loginAs('demoreseller');
+  const res = await fetch(base + `/reseller/users/${customer.id}/timeline`, { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Oś czasu · demouser/);
+  assert.match(html, /domain\.update/);
+  assert.match(html, /Domena i DNS/);
+  assert.match(html, /198\.51\.100\.4/);
+});

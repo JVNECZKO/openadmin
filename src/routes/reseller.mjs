@@ -6,7 +6,7 @@ import { limitsFor, serializeCookie } from '../auth.mjs';
 import { config } from '../config.mjs';
 import { startImpersonation } from '../secrets.mjs';
 import { previewActorCookie } from '../apps.mjs';
-import { html as h, raw, formatBytes, pct } from '../util.mjs';
+import { html as h, raw, formatBytes, pct, formatDate } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, btn, badge, alert, emptyState, kvList, progress, statCard, sparkline, pctClass } from '../ui/components.mjs';
 import { icon } from '../ui/icons.mjs';
@@ -15,6 +15,7 @@ import { registerResellerBilling } from '../features/client-portal.mjs';
 import { register as registerTeam } from '../features/team.mjs';
 import { canTeam, isTeamMember } from '../team.mjs';
 import { countForNav, visibleUsers, visibleDomains, canManageUser, domainFor } from '../core/access.mjs';
+import { customerTimeline, timelineSummary } from '../customertimeline.mjs';
 import { usersPage, userForm, quickUserForm, createQuickUser, createUser, updateUser, userDetailPage, toggleSuspend, deleteUser, packagesPage, packageForm, savePackage } from '../features/user-admin.mjs';
 import { rebuildZone } from '../dns.mjs';
 import { apply, applyStatus } from '../apply.mjs';
@@ -1132,6 +1133,32 @@ export function registerResellerRoutes(router) {
     const pkg = get('SELECT name FROM packages WHERE name = ? AND type = ?', String(ctx.body.package || ''), 'user');
     if (pkg) run('UPDATE users SET package = ? WHERE id = ?', pkg.name, user.id);
     return ctx.redirect(`${R}/users?flash=Klient%20przeniesiony`);
+  });
+
+  router.get('/reseller/users/:id/timeline', (ctx) => {
+    const user = get('SELECT * FROM users WHERE id = ?', Number(ctx.params.id));
+    if (!canManageUser(ctx.user, user)) return ctx.redirect(`${R}/users?flash=Access%20denied&type=error`);
+    const rows = customerTimeline(user, { limit: 100 });
+    const summary = timelineSummary(rows);
+    const body = h`
+      ${alert('Oś czasu pokazuje zdarzenia z audit_log dotyczące tego klienta, jego domen i działań wykonanych przez jego konto. To nie jest pełny globalny audyt.', 'info')}
+      ${card(`Aktywność · ${user.username}`, h`
+        ${kvList([['Zdarzenia', String(summary.total)], ['Kategorie', Object.entries(summary.byCategory).map(([key, count]) => `${key}: ${count}`).join(', ') || '—'], ['Aktorzy', summary.actors.join(', ') || '—']])}
+        <div class="row mt-12"><a class="btn btn-ghost btn-sm" href="${R}/users/${user.id}">Wróć do konta</a></div>
+      `)}
+      ${card('Zdarzenia', rows.length ? table({
+        columns: [
+          { label: 'Czas', render: (row) => formatDate(row.created_at, { time: true }) },
+          { label: 'Kategoria', render: (row) => badge(row.category, 'brand') },
+          { label: 'Akcja', render: (row) => h`<span class="cell-mono small">${row.action}</span>` },
+          { label: 'Aktor', render: (row) => h`<span class="cell-strong">${row.actor}</span><span class="cell-sub">${row.ip || '—'}</span>` },
+          { label: 'Cel', render: (row) => row.target || '—' },
+        ],
+        rows,
+        empty: 'Brak zdarzeń dla tego klienta.',
+      }) : '<p class="small muted">Brak zdarzeń dla tego klienta.</p>', { padded: false })}
+    `;
+    return page(ctx, { title: `Oś czasu · ${user.username}`, subtitle: 'Zmiany w koncie klienta', body, wide: true, counts: countForNav(ctx.user, 'reseller') });
   });
 
   router.get('/reseller/users/:id', (ctx) => {
