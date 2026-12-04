@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { all, get, run, nowIso, hashPassword, audit, setting } from '../db.mjs';
 import { config } from '../config.mjs';
 import { limitsFor } from '../auth.mjs';
@@ -12,7 +12,8 @@ import { card, table, badge, alert, emptyState, kvList, progress, pctClass } fro
 import { icon } from '../ui/icons.mjs';
 import { listCard, paginate, pagination } from '../ui/pages/list.mjs';
 import { quota } from '../core/access.mjs';
-import { createUserBackup, restoreUserBackup, createUserBackupJob, enqueueUserRestore, spawnJobRunner, jobView } from '../backups.mjs';
+import { createUserBackup, restoreUserBackup, createUserBackupJob, enqueueUserRestore, spawnJobRunner, jobView, inspectTarFile, sha256File, backupPath } from '../backups.mjs';
+import { importDatabase } from '../mariadb.mjs';
 import { validateJob, rebuildCrontab, installCrontab, cronMeta } from '../cron.mjs';
 import { systemProvider } from '../providers/index.mjs';
 import { checkDisk } from '../quota.mjs';
@@ -362,6 +363,52 @@ export function provisionDomain(username, domain) {
   return displayPath(username, root);
 }
 
+
+function partialBackup(ctx, id) {
+  const row = get('SELECT * FROM backups WHERE id = ? AND user_id = ?', Number(id), ctx.user.id);
+  if (!row) return { ok: false, error: 'Nie znaleziono kopii zapasowej' };
+  const file = backupPath(row.filename);
+  if (!fs.existsSync(file)) return { ok: false, error: 'Plik archiwum nie istnieje' };
+  const info = inspectTarFile(file);
+  if (!info.ok) return { ok: false, error: info.error };
+  if (row.sha256 && sha256File(file) !== row.sha256) return { ok: false, error: 'Hash archiwum nie zgadza się z zapisem' };
+  const prefix = `homes/${ctx.user.username}/`;
+  const regular = new Set(info.details.filter((detail) => detail.type === '-').map((detail) => detail.name));
+  const files = info.entries
+    .filter((entry) => regular.has(entry) && entry.startsWith(prefix))
+    .map((entry) => ({ entry, path: entry.slice(prefix.length) }));
+  const databases = info.entries
+    .filter((entry) => regular.has(entry) && /^databases\/[^/]+\.sql$/.test(entry))
+    .map((entry) => ({ entry, name: path.basename(entry, '.sql') }))
+    .filter((item) => get('SELECT id FROM databases WHERE user_id = ? AND db_name = ?', ctx.user.id, item.name));
+  return { ok: true, row, file, files, databases };
+}
+
+function extractArchiveEntry(file, entry) {
+  if (!entry || entry.startsWith('/') || entry.split('/').includes('..')) return { ok: false, error: 'Niebezpieczna ścieżka wpisu' };
+  const result = spawnSync('tar', ['-xOzf', file, entry], { encoding: null, timeout: 300000, maxBuffer: 256 * 1024 * 1024 });
+  if (result.status !== 0) return { ok: false, error: (result.stderr || Buffer.from('Nie udało się odczytać wpisu')).toString().slice(0, 500) };
+  return { ok: true, data: result.stdout };
+}
+
+function partialRestorePage(ctx, id) {
+  const backup = partialBackup(ctx, id);
+  if (!backup.ok) return { error: backup.error };
+  const body = h`
+    ${card('Przywracanie pojedynczych plików', backup.files.length ? h`<div class="table-wrap"><table class="data-table responsive-table">
+      <thead><tr><th>Plik w archiwum</th><th>Ścieżka docelowa</th><th></th></tr></thead>
+      <tbody>${backup.files.map((item) => h`<tr><td data-label="Plik"><span class="cell-mono small">${item.path}</span></td><td data-label="Cel"><form method="post" action="/user/backups/${backup.row.id}/restore-file" class="row"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="entry" value="${item.entry}"><input name="target" value="/home/${ctx.user.username}/${item.path}" aria-label="Ścieżka docelowa"><button class="btn btn-secondary btn-sm" type="submit" data-confirm="Przywrócić ten plik z backupu?">Przywróć</button></form></td></tr>`)}</tbody></table></div>` : emptyState('Archiwum nie zawiera plików tego konta.'))}
+    ${card('Przywracanie bazy danych', backup.databases.length ? table({
+      columns: [
+        { label: 'Baza', render: (item) => h`<span class="cell-mono">${item.name}</span>` },
+        { label: 'Wpis', key: 'entry' },
+      ],
+      rows: backup.databases,
+      actions: [{ label: 'Przywróć bazę', form: (item) => `/user/backups/${backup.row.id}/restore-db?entry=${encodeURIComponent(item.entry)}`, icon: 'database', confirm: (item) => `Nadpisać dane w bazie ${item.name}?` }],
+    }) : emptyState('Archiwum nie zawiera baz danych tego konta.'))}
+    <div class="row mt-18"><a class="btn btn-secondary" href="/user/backups">Wróć do backupów</a></div>`;
+  return { body };
+}
 export function register(router) {
   /* --------------------------------------------------------- file manager */
   router.get('/user/files', (ctx) => {
@@ -852,6 +899,7 @@ export function register(router) {
         rows,
         empty: 'No backups created yet.',
         actions: [
+          { label: 'Przywróć plik/bazę', href: (r) => `/user/backups/${r.id}/restore`, icon: 'refresh' },
           { label: 'Download', href: (r) => `/api/v1/backups/${r.id}/download`, icon: 'download' },
           { label: 'Delete', form: (r) => `/user/backups/${r.id}/delete`, confirm: 'Usunąć tę kopię zapasową?', icon: 'trash', danger: true },
         ],
@@ -881,6 +929,48 @@ export function register(router) {
       <div class="row mt-18"><a class="btn btn-primary" href="/user/backups">Wróć do backupów</a>${['queued', 'running'].includes(job.status) ? h`<button class="btn btn-secondary" type="button" data-refresh-now>Odśwież status</button>` : ''}</div>
     `)}`;
     return page(ctx, { title: 'Backup', subtitle: `Zadanie #${job.id}`, body });
+  });
+
+  router.get('/user/backups/:id/restore', (ctx) => {
+    const result = partialRestorePage(ctx, ctx.params.id);
+    if (result.error) return ctx.redirect('/user/backups?flash=' + encodeURIComponent(result.error) + '&type=error');
+    return page(ctx, { title: 'Przywracanie z backupu', subtitle: 'Pojedynczy plik lub baza danych', body: result.body });
+  });
+
+  router.post('/user/backups/:id/restore-file', (ctx) => {
+    const backup = partialBackup(ctx, ctx.params.id);
+    if (!backup.ok) return ctx.redirect('/user/backups?flash=' + encodeURIComponent(backup.error) + '&type=error');
+    const entry = String(ctx.body.entry || '');
+    if (!backup.files.some((item) => item.entry === entry)) return ctx.redirect('/user/backups/' + ctx.params.id + '/restore?flash=Nieprawid%C5%82owy%20wpis&type=error');
+    const extracted = extractArchiveEntry(backup.file, entry);
+    if (!extracted.ok) return ctx.redirect('/user/backups/' + ctx.params.id + '/restore?flash=' + encodeURIComponent(extracted.error) + '&type=error');
+    let target;
+    try { target = resolveUserPath(ctx.user.username, ctx.body.target, { operation: 'write' }); }
+    catch (error) { return ctx.redirect('/user/backups/' + ctx.params.id + '/restore?flash=' + encodeURIComponent(error.message) + '&type=error'); }
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const temporary = `${target}.restore-${Date.now()}`;
+      fs.writeFileSync(temporary, extracted.data, { mode: 0o600 });
+      fs.renameSync(temporary, target);
+      audit(ctx.user.username, ctx.user.level, 'backup.restore.file', entry, ctx.ip);
+      return ctx.redirect('/user/backups/' + ctx.params.id + '/restore?flash=Plik%20przywr%C3%B3cony');
+    } catch (error) {
+      return ctx.redirect('/user/backups/' + ctx.params.id + '/restore?flash=' + encodeURIComponent(error.message) + '&type=error');
+    }
+  });
+
+  router.post('/user/backups/:id/restore-db', (ctx) => {
+    const backup = partialBackup(ctx, ctx.params.id);
+    if (!backup.ok) return ctx.redirect('/user/backups?flash=' + encodeURIComponent(backup.error) + '&type=error');
+    const entry = String(ctx.query.entry || ctx.body.entry || '');
+    const item = backup.databases.find((database) => database.entry === entry);
+    if (!item) return ctx.redirect('/user/backups/' + ctx.params.id + '/restore?flash=Nieprawid%C5%82owa%20baza&type=error');
+    const extracted = extractArchiveEntry(backup.file, entry);
+    if (!extracted.ok) return ctx.redirect('/user/backups/' + ctx.params.id + '/restore?flash=' + encodeURIComponent(extracted.error) + '&type=error');
+    const imported = importDatabase(item.name, extracted.data.toString('utf8'));
+    if (!imported.ok) return ctx.redirect('/user/backups/' + ctx.params.id + '/restore?flash=' + encodeURIComponent(imported.error) + '&type=error');
+    audit(ctx.user.username, ctx.user.level, 'backup.restore.database', item.name, ctx.ip);
+    return ctx.redirect('/user/backups/' + ctx.params.id + '/restore?flash=Baza%20przywr%C3%B3cona');
   });
 
   router.post('/user/backups/:id/delete', (ctx) => {

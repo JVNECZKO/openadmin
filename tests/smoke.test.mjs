@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openadmin-test-'));
 process.env.OA_DATA_DIR = dataDir;
@@ -2374,4 +2375,32 @@ test('DNS zone import previews a diff and applies only selected changes', async 
   assert.equal(applied.status, 302);
   assert.ok(db.get("SELECT id FROM dns_records WHERE domain_id = ? AND name = '@' AND type = 'A' AND value = '192.0.2.55'", domain.id));
   assert.ok(db.get("SELECT id FROM dns_records WHERE domain_id = ? AND name = 'www' AND type = 'CNAME'", domain.id));
+});
+
+test('user can restore one file from a backup without a full restore', async () => {
+  const user = db.get("SELECT * FROM users WHERE username = 'demouser'");
+  const archiveDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-partial-'));
+  const source = path.join(archiveDir, 'homes', 'demouser', 'public_html');
+  fs.mkdirSync(source, { recursive: true });
+  fs.writeFileSync(path.join(source, 'restore-test.txt'), 'partial restore content');
+  const backupFile = path.join(dataDir, 'backups', `partial-${Date.now()}.tar.gz`);
+  fs.mkdirSync(path.dirname(backupFile), { recursive: true });
+  const tar = spawnSync('tar', ['-czf', backupFile, '-C', archiveDir, 'homes'], { encoding: 'utf8' });
+  assert.equal(tar.status, 0);
+  const inserted = db.run('INSERT INTO backups(user_id,filename,kind,size_mb,status,created_at) VALUES(?,?,?,?,?,?)', user.id, path.basename(backupFile), 'full', 0, 'complete', db.nowIso());
+  const backupId = Number(inserted.lastInsertRowid);
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + `/user/backups/${backupId}/restore`, { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Przywracanie pojedynczych plików/);
+  assert.match(page, /restore-test\.txt/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const restored = await fetch(base + `/user/backups/${backupId}/restore-file`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, entry: 'homes/demouser/public_html/restore-test.txt', target: '/home/demouser/public_html/restored.txt' }).toString(),
+  });
+  assert.equal(restored.status, 302);
+  const target = path.join(dataDir, 'homes', 'demouser', 'public_html', 'restored.txt');
+  assert.equal(fs.readFileSync(target, 'utf8'), 'partial restore content');
+  fs.rmSync(archiveDir, { recursive: true, force: true });
+  fs.rmSync(backupFile, { force: true });
 });

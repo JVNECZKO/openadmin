@@ -132,6 +132,21 @@ export function dumpDatabase(name) {
   return { ok: r.status === 0, sql: r.stdout || '', error: r.status === 0 ? '' : (r.stderr || '').trim() };
 }
 
+/** Import SQL into one existing database; the dump travels on stdin. */
+export function importDatabase(name, sql) {
+  if (!SAFE.test(name)) return { ok: false, error: 'Invalid database name' };
+  const d = detect();
+  if (!d.connected) return { ok: false, error: d.error };
+  const bin = which('mariadb') || which('mysql');
+  if (!bin) return { ok: false, error: 'MariaDB client is not installed' };
+  const args = ['-u', d.user];
+  if (config.mysql.socket) args.push('--socket', config.mysql.socket);
+  else if (config.mysql.host) args.push('-h', config.mysql.host, '-P', String(config.mysql.port));
+  args.push(name);
+  const r = spawnSync(bin, args, { input: sql, encoding: 'utf8', timeout: 300000, maxBuffer: 1024 * 1024, env: mysqlEnv() });
+  return { ok: r.status === 0, error: r.status === 0 ? '' : (r.stderr || r.error?.message || 'import failed').trim().slice(0, 1000) };
+}
+
 export function accounts() {
   const r = query(`SELECT User, Host FROM mysql.user WHERE User NOT IN ('root', 'mariadb.sys', 'mysql') ORDER BY User`);
   return r;
