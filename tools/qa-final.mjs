@@ -26,6 +26,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { diffPng } from './png-diff.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -47,6 +48,8 @@ const DEMO_PASS = 'demo';
 const MAX_UPLOAD_MB = Number(arg('max-upload-mb', '16'));
 const SKIP_SECURITY = flag('skip-security');
 const SKIP_VISUAL = flag('skip-visual');
+const VISUAL_BASELINE = arg('visual-baseline', '');
+const VISUAL_THRESHOLD = Number(arg('visual-threshold', '0.5'));
 const CSP_SMOKE = flag('csp-smoke');
 const HEADLESS = !flag('show');
 const AXE_CANDIDATES = [
@@ -1882,6 +1885,26 @@ function ResultsOverflow(routes) {
 
 function summarize() {
   const counts = { pass: 0, fail: 0, warn: 0, skip: 0 };
+  if (VISUAL_BASELINE && !SKIP_VISUAL) {
+    const baseDir = path.resolve(VISUAL_BASELINE);
+    const compared = [];
+    if (fs.existsSync(baseDir)) {
+      for (const name of fs.readdirSync(SHOTS).filter((entry) => entry.endsWith('.png')).sort()) {
+        const before = path.join(baseDir, name); const after = path.join(SHOTS, name);
+        if (!fs.existsSync(before)) { compared.push({ name, status: 'new' }); continue; }
+        try {
+          const diff = diffPng(fs.readFileSync(before), fs.readFileSync(after));
+          compared.push({ name, status: diff.ratio * 100 > VISUAL_THRESHOLD ? 'changed' : 'same', ratio: diff.ratio, changed: diff.changed });
+        } catch (error) { compared.push({ name, status: 'error', error: error.message }); }
+      }
+      const changed = compared.filter((row) => row.status === 'changed' || row.status === 'error');
+      results.visualDiff = { baseline: baseDir, threshold: VISUAL_THRESHOLD, compared: compared.length, changed: changed.length, rows: compared };
+      record('visual', 'baseline', changed.length ? 'fail' : 'pass', `${changed.length}/${compared.length} screenshotów przekroczyło ${VISUAL_THRESHOLD}% różnicy`, { changed: changed.slice(0, 12) });
+    } else {
+      record('visual', 'baseline', 'fail', `Brak katalogu baseline: ${baseDir}`);
+    }
+  }
+
   for (const c of results.checks) counts[c.status] = (counts[c.status] || 0) + 1;
   const routeIssues = results.routes.filter((r) => (r.issues || []).length);
   results.summary = {
