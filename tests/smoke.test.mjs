@@ -2337,3 +2337,13 @@ test('migration rollback restores DNS and removes domains created by the import'
   assert.equal(values.includes('v=original'), true);
   assert.equal(values.includes('v=imported'), false);
 });
+
+test('backup center shows the 3-2-1 readiness policy', async () => {
+  const cookie = await loginAs('demoadmin');
+  const res = await fetch(base + '/admin/backup-center?tab=readiness', { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Gotowość 3-2-1/);
+  assert.match(html, /3 kopie/);
+  assert.match(html, /Test przywracania/);
+});

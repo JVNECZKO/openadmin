@@ -1,5 +1,6 @@
 // Administrator backup destinations, durable jobs and transactional restore.
-import { all } from '../db.mjs';
+import fs from 'node:fs';
+import { all, setting, setSetting, nowIso } from '../db.mjs';
 import { html as h, formatDate } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, badge, alert, form, field, tabs, kvList, progress } from '../ui/components.mjs';
@@ -17,13 +18,14 @@ import {
   previewRestoreRun,
   schedulerTimezone,
 } from '../backupcenter.mjs';
-import { cancelJob, retryJob, resumeJob, jobView, listJobViews, spawnJobRunner } from '../backups.mjs';
+import { cancelJob, retryJob, resumeJob, jobView, listJobViews, spawnJobRunner, backupPath } from '../backups.mjs';
+import { evaluateBackupReadiness } from '../backupreadiness.mjs';
 
 const A = '/admin/backup-center';
 
 function tab(ctx) {
   const value = String(ctx.query.tab || 'servers');
-  return ['servers', 'jobs', 'runs', 'operations'].includes(value) ? value : 'servers';
+  return ['servers', 'jobs', 'runs', 'operations', 'readiness'].includes(value) ? value : 'servers';
 }
 
 function stageLabel(label) {
@@ -130,12 +132,17 @@ export function register(router) {
     const editJob = ctx.query.edit && current === 'jobs' ? jobs.find((x) => String(x.id) === String(ctx.query.edit)) : null;
     const flash = flashFrom(ctx);
     const tz = schedulerTimezone();
+    let restoreTest = null;
+    try { restoreTest = JSON.parse(setting('backup_restore_test', '') || 'null'); } catch { restoreTest = null; }
+    const latestRun = runs.find((run) => ['complete', 'succeeded', 'ok'].includes(String(run.status))) || null;
+    const readiness = evaluateBackupReadiness({ runs, servers, restoreTest, localExists: latestRun ? fs.existsSync(backupPath(latestRun.filename)) : false });
     const body = h`
       ${tabs([
         { key: 'servers', label: 'Lokalizacje', count: servers.length },
         { key: 'jobs', label: 'Zadania', count: jobs.length },
         { key: 'runs', label: 'Historia', count: runs.length },
         { key: 'operations', label: 'Operacje', count: operations.length },
+        { key: 'readiness', label: 'Gotowość 3-2-1' },
       ], current, { base: A })}
       ${flash ? alert(flash.message, flash.type) : ''}
       ${current === 'servers' ? h`
@@ -242,6 +249,25 @@ export function register(router) {
             <form method="post" action="${A}/runs/${r.id}/restore" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-danger btn-sm" type="submit" data-confirm="Przywrócić ten backup transakcyjnie? Zostanie wykonany punkt powrotu i automatyczny rollback w razie błędu.">Przywróć</button></form>
           </div>`)}</div>`)}
       ` : ''}
+      ${current === 'readiness' ? h`
+        ${card('Gotowość 3-2-1', h`
+          ${alert(readiness.ready ? 'Polityka 3-2-1 jest spełniona: trzy kopie, dwa nośniki, jedna offsite i świeży test przywracania.' : `Gotowość ${readiness.score}% — uzupełnij brakujące wymagania przed uznaniem backupu za odporny.`, readiness.ready ? 'ok' : readiness.score >= 60 ? 'warn' : 'danger')}
+          <div class="spread mb-12"><strong>${readiness.copies} kopii · ${readiness.media.length} nośniki · ${readiness.offsite} offsite</strong>${badge(readiness.ready ? 'gotowe' : 'do uzupełnienia', readiness.ready ? 'ok' : 'warn')}</div>
+          ${table({
+            columns: [
+              { label: 'Wymaganie', key: 'label' },
+              { label: 'Stan', render: (r) => badge(r.ok ? 'spełnione' : 'brak', r.ok ? 'ok' : 'warn') },
+              { label: 'Szczegóły', key: 'detail' },
+            ],
+            rows: readiness.requirements,
+          })}
+          <div class="row mt-18">
+            <form method="post" action="${A}/readiness/test" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-primary" type="submit">Testuj przywracanie</button></form>
+            <a class="btn btn-secondary" href="${A}?tab=servers">Dodaj lokalizację</a>
+          </div>
+        `, { sub: 'Trzy kopie, dwa nośniki, jedna poza serwerem; test jest tylko odczytem' })}
+        ${restoreTest?.at ? card('Ostatni test przywracania', kvList([['Data', restoreTest.at], ['Backup', `#${restoreTest.runId}`], ['Wynik', restoreTest.ok ? 'OK' : 'błąd'], ['Integralność SHA-256', restoreTest.verified ? 'zgodna' : 'brak/niezgodna'], ['Wpisy', String(restoreTest.entries || 0)], ['Błąd', restoreTest.error || '—']])) : ''}
+      ` : ''}
       ${current === 'operations' ? h`
         ${card('Zadania backupu i restore', table({
           cls: 'responsive-table',
@@ -324,6 +350,16 @@ export function register(router) {
     const r = resumeJob(ctx.params.id, { actor: ctx.user.username });
     if (r.ok) kickQueue();
     return ctx.redirect(`${A}/operations/${ctx.params.id}?flash=${encodeURIComponent(r.ok ? 'Zadanie wznowione' : r.error)}&type=${r.ok ? 'ok' : 'error'}`);
+  });
+
+  router.post(`${A}/readiness/test`, (ctx) => {
+    const latest = listRuns(100).find((run) => ['complete', 'succeeded', 'ok'].includes(String(run.status)));
+    if (!latest) return ctx.redirect(`${A}?tab=readiness&flash=Brak%20zako%C5%84czonego%20backupu&type=error`);
+    let preview;
+    try { preview = previewRestoreRun(latest.id); } catch (error) { preview = { ok: false, error: error.message }; }
+    const result = preview.ok ? { at: nowIso(), runId: latest.id, ok: true, verified: !!preview.integrity?.verified, entries: preview.entries || 0, filename: latest.filename } : { at: nowIso(), runId: latest.id, ok: false, verified: false, entries: 0, filename: latest.filename, error: preview.error || 'test nie powiódł się' };
+    setSetting('backup_restore_test', JSON.stringify(result));
+    return ctx.redirect(`${A}?tab=readiness&flash=${encodeURIComponent(result.ok && result.verified ? 'Test przywracania zakończony pomyślnie' : 'Test wykrył problem — sprawdź integralność i wynik')}${result.ok && result.verified ? '' : '&type=error'}`);
   });
 
   router.post(`${A}/runs/:id/dry`, (ctx) => {
