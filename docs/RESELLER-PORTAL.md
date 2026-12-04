@@ -29,8 +29,14 @@ portal then gets a **Zapłać online** button.
 - **Synchronizuj płatności** on the reseller billing page reconciles all unpaid
   Stripe invoices and records confirmed payments.
 - Manual transfer is still supported; the reseller can mark an invoice paid.
-- PayPal and a direct bank feed are not implemented in this release. Stripe is
-  the only automatic gateway; manual remains the fallback.
+- **PayPal Orders v2** is available: the panel creates an order with the exact
+  invoice amount and `custom_id`, redirects to approval, captures on return and
+  verifies the capture amount/currency/invoice before marking paid.
+- **Bank CSV reconciliation**: paste a statement with columns `amount`/`kwota`,
+  `currency`/`waluta`, `reference`/`tytuł`; the panel matches the invoice number,
+  amount and currency on unpaid invoices. Unmatched rows are reported and no
+  invoices are created or deleted.
+- Manual transfer remains the fallback.
 
 ## Invoices
 

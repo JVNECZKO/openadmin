@@ -9,7 +9,8 @@ import {
   invoiceStatus, money, createInvoice, markInvoicePaid, CURRENCIES,
   setInvoicePayment, paymentInvoiceForUser, markInvoicePaidByCustomer, unpaidStripeInvoices,
 } from '../clientportal.mjs';
-import { paymentConfig, savePaymentConfig, stripeSecret, createStripeCheckout, retrieveStripeSession, reconcileStripeSession } from '../payments.mjs';
+import { paymentConfig, savePaymentConfig, stripeSecret, createStripeCheckout, retrieveStripeSession, reconcileStripeSession, paypalCredentials, createPayPalOrder, capturePayPalOrder, reconcilePayPalCapture } from '../payments.mjs';
+import { parseBankCsv, reconcileBankRows } from '../bankreconcile.mjs';
 import { canTeam } from '../team.mjs';
 
 const R = '/reseller/billing';
@@ -58,7 +59,7 @@ function portalBody(ctx, brand) {
         <div class="spread"><h2>Faktury</h2><span class="small muted">${invoices.length}</span></div>
         ${invoices.length ? h`<div class="portal-list">${invoices.map((invoice) => {
           const pay = paymentConfig(invoice.reseller);
-          return h`<div class="portal-row"><div><strong>${invoice.number}</strong><span class="small muted">${formatDate(invoice.issued_at)}${invoice.due_at ? ` · termin ${formatDate(invoice.due_at)}` : ''}</span></div><div class="row">${invoiceBadge(invoice)}<strong>${money(invoice.amount_cents, invoice.currency)}</strong>${invoice.status !== 'paid' && pay.provider === 'stripe' ? h`<form method="post" action="/portal/invoices/${invoice.id}/pay" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-primary btn-sm" type="submit">Zapłać online</button></form>` : ''}</div></div>`;
+          return h`<div class="portal-row"><div><strong>${invoice.number}</strong><span class="small muted">${formatDate(invoice.issued_at)}${invoice.due_at ? ` · termin ${formatDate(invoice.due_at)}` : ''}</span></div><div class="row">${invoiceBadge(invoice)}<strong>${money(invoice.amount_cents, invoice.currency)}</strong>${invoice.status !== 'paid' && pay.provider === 'stripe' ? h`<form method="post" action="/portal/invoices/${invoice.id}/pay" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-primary btn-sm" type="submit">Zapłać online</button></form>` : invoice.status !== 'paid' && pay.provider === 'paypal' ? h`<form method="post" action="/portal/invoices/${invoice.id}/paypal" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-primary btn-sm" type="submit">Zapłać PayPal</button></form>` : ''}</div></div>`;
         })}</div>` : emptyState('Brak faktur.', { icon: 'archive' })}
         ${brand.payment_instructions ? h`<p class="small muted mt-12">${brand.payment_instructions}</p>` : ''}
       </section>
@@ -125,6 +126,34 @@ export function register(router) {
     return ctx.redirect(checkout.url);
   });
 
+  router.post('/portal/invoices/:id/paypal', async (ctx) => {
+    if (!ctx.user) return ctx.redirect('/login');
+    const invoice = paymentInvoiceForUser(ctx.user.id, ctx.params.id);
+    if (!invoice) return ctx.redirect('/portal?flash=Nie%20znaleziono%20faktury&type=error');
+    if (invoice.status === 'paid') return ctx.redirect('/portal?flash=Faktura%20jest%20ju%C5%BC%20op%C5%82acona');
+    if (paymentConfig(invoice.reseller).provider !== 'paypal') return ctx.redirect('/portal?flash=PayPal%20nie%20jest%20w%C5%82%C4%85czony&type=error');
+    const creds = paypalCredentials(invoice.reseller);
+    const origin = requestOrigin(ctx);
+    const order = await createPayPalOrder({ ...creds, invoice, returnUrl: `${origin}/portal/payments/paypal/return`, cancelUrl: `${origin}/portal?payment=cancelled` });
+    if (!order.ok) return ctx.redirect('/portal?flash=' + encodeURIComponent(order.error) + '&type=error');
+    setInvoicePayment(invoice.id, { provider: 'paypal', ref: order.id, url: order.url });
+    return ctx.redirect(order.url);
+  });
+
+  router.get('/portal/payments/paypal/return', async (ctx) => {
+    if (!ctx.user) return ctx.redirect('/login');
+    const orderId = String(ctx.query.token || ctx.query.orderId || '');
+    if (!orderId) return ctx.redirect('/portal?flash=Brak%20identyfikatora%20PayPal&type=error');
+    const invoice = all('SELECT * FROM invoices WHERE user_id = ? AND payment_ref = ?', ctx.user.id, orderId)[0];
+    if (!invoice) return ctx.redirect('/portal?flash=Nie%20znaleziono%20p%C5%82atno%C5%9Bci&type=error');
+    const captured = await capturePayPalOrder({ ...paypalCredentials(invoice.reseller), orderId });
+    if (!captured.ok) return ctx.redirect('/portal?flash=' + encodeURIComponent(captured.error) + '&type=error');
+    const reconciled = reconcilePayPalCapture(invoice, captured.capture);
+    if (!reconciled.ok) return ctx.redirect('/portal?flash=' + encodeURIComponent(reconciled.error) + '&type=error');
+    markInvoicePaidByCustomer(ctx.user.id, invoice.id, orderId);
+    return ctx.redirect('/portal?flash=Dzi%C4%99kujemy%2C%20PayPal%20potwierdzony');
+  });
+
   router.get('/portal/payments/return', async (ctx) => {
     if (!ctx.user) return ctx.redirect('/login');
     const sessionId = String(ctx.query.session_id || '');
@@ -164,8 +193,11 @@ export function registerResellerBilling(router) {
         ${card('Płatności online', h`<form method="post" action="${R}/payments" class="oa-form">
           <input type="hidden" name="_csrf" value="${ctx.csrf}">
           <div class="form-grid">
-            <div class="field"><label class="field-label" for="pay-provider">Dostawca</label><select id="pay-provider" name="provider"><option value="manual" ${payments.provider === 'manual' ? 'selected' : ''}>Ręczne oznaczanie</option><option value="stripe" ${payments.provider === 'stripe' ? 'selected' : ''}>Stripe Checkout</option></select></div>
+            <div class="field"><label class="field-label" for="pay-provider">Dostawca</label><select id="pay-provider" name="provider"><option value="manual" ${payments.provider === 'manual' ? 'selected' : ''}>Ręczne oznaczanie</option><option value="stripe" ${payments.provider === 'stripe' ? 'selected' : ''}>Stripe Checkout</option><option value="paypal" ${payments.provider === 'paypal' ? 'selected' : ''}>PayPal</option></select></div>
             <div class="field"><label class="field-label" for="pay-secret">Tajny klucz Stripe</label><input id="pay-secret" name="stripe_secret" type="password" placeholder="${payments.stripe_secret_set ? 'klucz zapisany — wpisz nowy, aby zmienić' : 'sk_test_… lub sk_live_…'}" autocomplete="new-password"></div>
+            <div class="field"><label class="field-label" for="paypal-id">PayPal Client ID</label><input id="paypal-id" name="paypal_client_id" value="${payments.paypal_client_id}" placeholder="A…"></div>
+            <div class="field"><label class="field-label" for="paypal-secret">PayPal Secret</label><input id="paypal-secret" name="paypal_secret" type="password" placeholder="${payments.paypal_secret_set ? 'sekret zapisany — wpisz nowy, aby zmienić' : 'Secret aplikacji PayPal'}" autocomplete="new-password"></div>
+            <div class="field"><label class="field-label" for="paypal-mode">Tryb PayPal</label><select id="paypal-mode" name="paypal_mode"><option value="sandbox" ${payments.paypal_mode === 'sandbox' ? 'selected' : ''}>Sandbox</option><option value="live" ${payments.paypal_mode === 'live' ? 'selected' : ''}>Live</option></select></div>
           </div>
           <p class="small muted">Klucz jest szyfrowany w bazie i nigdy nie wraca do przeglądarki. Płatność tworzy Checkout Session; faktura zostaje opłacona po potwierdzeniu przez Stripe.</p>
           <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz płatności</button>${payments.provider === 'stripe' ? h`<button class="btn btn-secondary" type="submit" formaction="${R}/reconcile">Synchronizuj płatności</button>` : ''}</div>
@@ -192,7 +224,12 @@ export function registerResellerBilling(router) {
         rows: invoices,
         actions: [{ label: 'Oznacz opłaconą', form: (i) => `${R}/invoices/${i.id}/paid`, icon: 'check', confirm: (i) => `Oznaczyć ${i.number} jako opłaconą?` }],
         empty: 'Brak faktur.',
-      }) : emptyState('Nie wystawiłeś jeszcze faktur.', { icon: 'archive' }), { padded: false, sub: `${invoices.length} faktur` })}`;
+      }) : emptyState('Nie wystawiłeś jeszcze faktur.', { icon: 'archive' }), { padded: false, sub: `${invoices.length} faktur` })}
+      ${card('Reconciliation przelewów', h`<form method="post" action="${R}/bank" class="oa-form">
+        <input type="hidden" name="_csrf" value="${ctx.csrf}">
+        <div class="field"><label class="field-label" for="bank-csv">CSV wyciągu (amount/kwota, currency/waluta, reference/tytuł)</label><textarea id="bank-csv" name="csv" rows="6" class="code-block" placeholder="amount,currency,reference\n49.00,PLN,FV/2026/ABCD"></textarea></div>
+        <div class="form-actions"><button class="btn btn-secondary" type="submit">Dopasuj przelewy</button></div>
+      </form>`, { sub: 'Dopasowuje numer faktury, kwotę i walutę; nie usuwa ani nie tworzy faktur' })}`;
     return page(ctx, { title: 'Portal klienta i faktury', subtitle: 'Biała marka, faktury i obsługa klientów', body, counts: null });
   });
 
@@ -222,6 +259,16 @@ export function registerResellerBilling(router) {
     }
     const message = `Sprawdzono ${checked} faktur, opłacono ${paid}${errors.length ? `; błędy: ${errors.slice(0, 2).join('; ')}` : ''}`;
     return ctx.redirect(`${R}?flash=${encodeURIComponent(message)}${errors.length ? '&type=error' : ''}`);
+  });
+
+  router.post(`${R}/bank`, (ctx) => {
+    if (!canTeam(ctx.user, 'billing')) return ctx.redirect('/reseller?flash=Brak%20uprawnienia%20do%20faktur&type=error');
+    const parsed = parseBankCsv(ctx.body.csv);
+    if (!parsed.ok) return ctx.redirect(`${R}?flash=${encodeURIComponent(parsed.error)}&type=error`);
+    const open = invoicesForReseller(ctx.user.username).filter((invoice) => invoice.status !== 'paid');
+    const { matched, unmatched } = reconcileBankRows(parsed.rows, open);
+    for (const entry of matched) markInvoicePaid(ctx.user.username, entry.invoice.id);
+    return ctx.redirect(`${R}?flash=${encodeURIComponent(`Dopasowano ${matched.length} faktur; bez dopasowania: ${unmatched.length}`)}`);
   });
 
   router.post(`${R}/invoices`, (ctx) => {
