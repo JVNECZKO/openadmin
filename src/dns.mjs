@@ -107,8 +107,17 @@ export function rebuildAll() {
   return { ok: results.every((r) => r.ok), count: results.length, results };
 }
 
+function transferPeers() {
+  try {
+    const peers = JSON.parse(setting('dns_cluster_peers', '[]') || '[]');
+    return Array.isArray(peers) ? peers.map((peer) => String(peer.host || '')).filter((host) => /^(?:\d{1,3}\.){3}\d{1,3}$|^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host)) : [];
+  } catch { return []; }
+}
+
 function namedStanzas(domains, dir) {
-  return domains.map((name) => `zone "${name}" {\n    type master;\n    file "${path.join(dir, `${name}.db`)}";\n};`).join('\n');
+  const peers = transferPeers();
+  const transfer = peers.length ? `\n    allow-transfer { ${peers.join('; ')}; };\n    also-notify { ${peers.join('; ')}; };` : '';
+  return domains.map((name) => `zone "${name}" {\n    type master;\n    file "${path.join(dir, `${name}.db`)}";${transfer}\n};`).join('\n');
 }
 
 /** Render the named.conf snippet for every zone. */

@@ -1,0 +1,67 @@
+// Admin DNS cluster: primary transfer policy, secondary sync and health.
+import { html as h, formatDate } from '../util.mjs';
+import { page } from '../ui/respond.mjs';
+import { card, table, badge, alert, kvList, field, form } from '../ui/components.mjs';
+import { listNodes, saveNode, deleteNode, testNode, syncNode, clusterState } from '../dnscluster.mjs';
+
+const A = '/admin/dns-cluster';
+
+export function register(router) {
+  router.get(A, (ctx) => {
+    const state = clusterState();
+    const body = h`
+      ${alert('Primary BIND otrzymuje allow-transfer/also-notify dla węzłów. Secondary musi mieć własną strefę typu slave i BIND; panel synchronizuje pliki stref przez rsync/SSH oraz weryfikuje SOA. Przełączanie NS przy awarii odbywa się po stronie rejestratora/DNS — panel nie przepisuje delegacji bez potwierdzenia.', 'info')}
+      ${card('Stan klastra', kvList([
+        ['Tryb', state.mode],
+        ['Primary', state.primary],
+        ['Węzły', String(state.nodes.length)],
+        ['Ostatnio zdrowe', String(state.reachable)],
+        ['Transfer policy', state.transferConfigured ? `${state.transferConfigured} adresów` : 'brak węzłów'],
+      ]), { sub: 'Replikacja plików stref + health SOA' })}
+      ${card('Dodaj secondary DNS', form([
+        field({ name: 'name', label: 'Nazwa', required: true, placeholder: 'dns2.example.com' }),
+        field({ name: 'host', label: 'Host / IP', required: true, placeholder: '203.0.113.20' }),
+        field({ name: 'ssh_user', label: 'Użytkownik SSH', value: 'root' }),
+        field({ name: 'key_path', label: 'Ścieżka klucza SSH', placeholder: '/root/.ssh/dns2', help: 'Klucz musi istnieć na panelu i być czytelny dla procesu.' }),
+        field({ name: 'remote_dir', label: 'Katalog stref na secondary', value: '/var/named' }),
+      ], { action: `${A}/nodes`, csrf: ctx.csrf, submit: 'Dodaj i włącz transfer' }))}
+      ${card('Węzły', state.nodes.length ? table({
+        columns: [
+          { label: 'Nazwa', render: (node) => h`<span class="cell-strong">${node.name}</span><span class="cell-sub">${node.host} · ${node.remote_dir}</span>` },
+          { label: 'Status', render: (node) => node.last_status ? badge(node.last_status.slice(0, 42), node.last_status.startsWith('ok') || node.last_status.startsWith('sync ok') ? 'ok' : 'danger') : badge('nieznany', 'muted') },
+          { label: 'Test', render: (node) => node.last_test_at ? formatDate(node.last_test_at, { time: true }) : '—' },
+        ],
+        rows: state.nodes,
+        actions: [
+          { label: 'Test SOA', form: (node) => `${A}/${node.id}/test`, icon: 'check' },
+          { label: 'Synchronizuj strefy', form: (node) => `${A}/${node.id}/sync`, icon: 'refresh', confirm: (node) => `Skopiować strefy na ${node.host} i przeładować BIND?` },
+          { label: 'Usuń', form: (node) => `${A}/${node.id}/delete`, icon: 'trash', danger: true, confirm: (node) => `Usunąć ${node.name} z klastra?` },
+        ],
+        empty: 'Brak secondary DNS.',
+      }) : '<p class="small muted">Brak secondary DNS — konfiguracja podstawowa.</p>', { padded: false })}
+      ${alert('Synchronizacja używa rsync z kluczem SSH i zdalnego `rndc reload`. Wymaga zainstalowanego rsync/SSH i stref slave na secondary. Nie jest to automatyczny failover rejestratora.', 'warn')}
+    `;
+    return page(ctx, { title: 'Klaster DNS', subtitle: 'Replikacja stref i gotowość secondary', body, wide: true });
+  });
+
+  router.post(`${A}/nodes`, (ctx) => {
+    const result = saveNode(ctx.body, ctx.user.username);
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(result.ok ? 'Węzeł dodany; transfer policy zaktualizowana' : result.error)}${result.ok ? '' : '&type=error'}`);
+  });
+  router.post(`${A}/:id/test`, (ctx) => {
+    const node = listNodes().find((row) => String(row.id) === String(ctx.params.id));
+    if (!node) return ctx.redirect(`${A}?flash=Nie%20znaleziono%20w%C4%99z%C5%82a&type=error`);
+    const result = testNode(node);
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(result.ok ? `SOA OK: ${result.domain}` : `Błąd SOA: ${result.output || result.error}`)}${result.ok ? '' : '&type=error'}`);
+  });
+  router.post(`${A}/:id/sync`, (ctx) => {
+    const node = listNodes().find((row) => String(row.id) === String(ctx.params.id));
+    if (!node) return ctx.redirect(`${A}?flash=Nie%20znaleziono%20w%C4%99z%C5%82a&type=error`);
+    const result = syncNode(node);
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(result.ok ? result.output : result.error)}${result.ok ? '' : '&type=error'}`);
+  });
+  router.post(`${A}/:id/delete`, (ctx) => {
+    const result = deleteNode(ctx.params.id, ctx.user.username);
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(result.ok ? 'Węzeł usunięty' : result.error)}${result.ok ? '' : '&type=error'}`);
+  });
+}

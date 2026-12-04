@@ -1,0 +1,43 @@
+# DNS cluster
+
+Admin → **Klaster DNS** (`/admin/dns-cluster`) configures primary-to-secondary
+zone replication.
+
+## Primary
+
+Each secondary is added as a host/IP. Saving a node:
+
+1. stores it in `dns_cluster_nodes`,
+2. writes the enabled hosts to `dns_cluster_peers`,
+3. regenerates `named.conf.openadmin` with
+
+       allow-transfer { <peers>; };
+       also-notify { <peers>; };
+
+4. deploys/reloads BIND through the normal deployment path when running as root.
+
+The secondary must have a matching BIND `type slave` zone with the panel as its
+master. The panel does not install BIND or rewrite the remote named.conf.
+
+## Zone sync
+
+- **Test SOA** queries the first zone's SOA at the peer.
+- **Synchronizuj strefy** runs `rsync -az --delete` over SSH with the configured
+  key, then `rndc reload` on the secondary. Host, SSH user, remote directory and
+  key path are validated; the key path must be an absolute path without spaces.
+- Status and last test time are stored per node.
+
+## Failover
+
+Multiple NS records at the registrar are the failover mechanism. This page
+reports secondary health and replication status; it does **not** rewrite the
+registrar delegation automatically. A deliberate NS change must be made at the
+registrar after checking the secondary SOA.
+
+## Limits
+
+- `rsync`, `ssh`, `dig` and root on the primary are required for the operations
+  that use them.
+- The panel does not configure remote BIND zones or TSIG keys; use the existing
+  BIND tooling on the secondary.
+- Deletion removes transfer policy but does not delete remote zone files.

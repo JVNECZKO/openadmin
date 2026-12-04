@@ -2511,3 +2511,20 @@ test('IMAP migration page renders the mapping preview flow', async () => {
   assert.equal(blocked.status, 302);
   assert.match(blocked.headers.get('location') || '', /flash=/);
 });
+
+test('DNS cluster adds a secondary and writes transfer policy', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/dns-cluster', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Klaster DNS/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const added = await fetch(base + '/admin/dns-cluster/nodes', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, name: 'dns2', host: '203.0.113.20', ssh_user: 'root', remote_dir: '/var/named' }).toString(),
+  });
+  assert.equal(added.status, 302);
+  const peers = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'dns_cluster_peers'").value);
+  assert.deepEqual(peers, [{ host: '203.0.113.20' }]);
+  const conf = fs.readFileSync(path.join(dataDir, 'dns', 'named.conf.openadmin'), 'utf8');
+  assert.match(conf, /allow-transfer \{ 203\.0\.113\.20; \}/);
+  assert.match(conf, /also-notify \{ 203\.0\.113\.20; \}/);
+});

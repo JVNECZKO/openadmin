@@ -218,6 +218,19 @@ CREATE TABLE IF NOT EXISTS backups (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS dns_cluster_nodes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  host TEXT NOT NULL,
+  ssh_user TEXT NOT NULL DEFAULT 'root',
+  key_path TEXT,
+  remote_dir TEXT NOT NULL DEFAULT '/var/named',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_test_at TEXT,
+  last_status TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS dns_import_plans (
   id TEXT PRIMARY KEY,
   actor TEXT NOT NULL,

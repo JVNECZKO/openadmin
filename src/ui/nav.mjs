@@ -180,6 +180,7 @@ export function navFor(level, caps = {}, opts = {}) {
       U('a-storage', 'Storage', '/admin/storage', 'database'),
       U('a-dns', 'DNS Administration', '/admin/dns', 'dns'),
       U('a-dns-import', 'Import strefy DNS', '/admin/dns-import', 'upload'),
+      U('a-dns-cluster', 'Klaster DNS', '/admin/dns-cluster', 'network'),
       U('a-audit-export', 'Audyt i SIEM', '/admin/audit-export', 'shield'),
       U('a-ns', 'Name Servers', '/admin/nameservers', 'server'),
       U('a-ssl', 'Certyfikat panelu', '/admin/ssl', 'lock'),
