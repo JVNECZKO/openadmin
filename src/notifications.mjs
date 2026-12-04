@@ -237,6 +237,9 @@ export function addNotification({ userId = null, level = 'info', title, body = '
     userId, lvl, text, message, href, nowIso());
   const row = get('SELECT * FROM notifications WHERE id = ?', r.lastInsertRowid);
   emitNotification({ type: 'created', notification: row });
+  if (userId) {
+    import('./webpush.mjs').then(({ sendPushToUser }) => sendPushToUser(userId, { title: text, body: message.slice(0, 300), url: href || '/', tag: `oa-${row.id}` })).catch(() => { /* push is best effort */ });
+  }
   return { ok: true, id: Number(r.lastInsertRowid), deduplicated: false, notification: row };
 }
 

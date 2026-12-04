@@ -61,6 +61,7 @@ export function navFor(level, caps = {}, opts = {}) {
       U('portal', 'Portal klienta', '/portal', 'globe'),
       U('start', 'Pierwsze kroki', '/user/start', 'rocket'),
       U('site-audit', 'Audyt strony', '/user/site-audit', 'chart'),
+      U('push', 'Powiadomienia push', '/user/push', 'bell'),
     ] },
     { title: 'Advanced', items: [
       U('error-pages', 'Error Pages', '/user/error-pages', 'file'),

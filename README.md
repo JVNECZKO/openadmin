@@ -214,8 +214,8 @@ OpenAdmin reports what it cannot do instead of faking it:
   Core Web Vitals (see `docs/SITE-AUDIT.md`).
 - **Log Center** is a bounded tail viewer (2,000 lines); backup tables show
   bounded recent runs rather than an unbounded historical pager.
-- **PWA** installs and serves an offline shell, but Web Push/VAPID notifications
-  are not implemented.
+- **PWA** installs, serves an offline shell and supports Web Push/VAPID
+  notifications for critical events; push requires HTTPS and user permission.
 - **Sandbox provider** simulates service control; files and SQLite are real, but
   systemd/BIND/Exim actions require `OA_PROVIDER=linux` and root.
 - The API and UI deliberately do not include a billing/accounting suite,
@@ -361,7 +361,7 @@ dependencies; the test suite is plain <code>node --test</code>.
 
     node --test tests/*.test.mjs
 
-The suite is **370/370 passing** locally and on the Debian container (Node 22,
+The suite is **379/379 passing** locally and on the Debian container (Node 22,
 no npm dependencies).
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.

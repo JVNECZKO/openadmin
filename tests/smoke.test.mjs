@@ -2528,3 +2528,13 @@ test('DNS cluster adds a secondary and writes transfer policy', async () => {
   assert.match(conf, /allow-transfer \{ 203\.0\.113\.20; \}/);
   assert.match(conf, /also-notify \{ 203\.0\.113\.20; \}/);
 });
+
+test('push settings page renders Web Push controls', async () => {
+  const cookie = await loginAs('demouser');
+  const res = await fetch(base + '/user/push', { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Powiadomienia push/);
+  assert.match(html, /data-push-enable/);
+  assert.match(html, /applicationServerKey/);
+});
