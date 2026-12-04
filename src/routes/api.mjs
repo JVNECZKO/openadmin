@@ -88,6 +88,27 @@ function loginKeyDenied(user, ctx) {
   return !commands.some((command) => candidates.has(command));
 }
 
+function apiActionDenied(user, ctx) {
+  const actions = Array.isArray(user?.api_key?.actions) ? user.api_key.actions : [];
+  if (!actions.length) return false;
+  const path = String(ctx.apiPattern || ctx.path || '');
+  const command = String(ctx.apiCommand || '');
+  if (/^\/api\/v1\/(?:me|ping|openapi\.json)/.test(path) || command === 'CMD_API_SHOW_DOMAINS') return false;
+  const checks = [
+    ['domains', /\/(?:domains|dns|ssl)(?:\/|$)/i],
+    ['email', /\/(?:email|mail)(?:\/|$)/i],
+    ['files', /\/files(?:\/|$)/i],
+    ['customers', /\/(?:users|packages|reseller)(?:\/|$)/i],
+    ['backups', /\/backups?(?:\/|$)/i],
+    ['tickets', /\/tickets?(?:\/|$)/i],
+    ['billing', /\/(?:billing|invoices?)(?:\/|$)/i],
+    ['dns', /(?:dns|dnssec|CMD_API_DNS)/i],
+  ];
+  const matched = checks.filter(([, pattern]) => pattern.test(path) || pattern.test(command)).map(([action]) => action);
+  if (!matched.length) return true;
+  return !matched.some((action) => actions.includes(action));
+}
+
 function pruneLoginAttempts() {
   const since = new Date(Date.now() - config.limits.loginWindowMinutes * 60000).toISOString();
   run('DELETE FROM login_attempts WHERE created_at < ?', since);
@@ -96,7 +117,7 @@ function pruneLoginAttempts() {
 /** Authenticate an API request: Basic auth (password or login key) or a panel session + CSRF. */
 function authenticate(ctx) {
   const keyUser = keyFromRequest(ctx.req.headers, ctx.ip, ctx.req.method);
-  if (keyUser) return keyUser;
+  if (keyUser) return apiActionDenied(keyUser, ctx) ? null : keyUser;
   const auth = basicAuth(ctx.req.headers.authorization || '');
   if (auth) {
     // One limiter for every credential channel (SEC-009); also keep the table
@@ -135,7 +156,9 @@ function authenticate(ctx) {
 
 /** User ids visible to an actor: null means every user (admin). */
 function scopeUserIds(actor) {
-  if (!actor || actor.level === 'admin') return null;
+  if (!actor) return null;
+  const scoped = Array.isArray(actor.api_key?.scope_users) && actor.api_key.scope_users.length > 0;
+  if (actor.level === 'admin' && !scoped) return null;
   const ids = new Set();
   if (Number.isSafeInteger(Number(actor.id))) ids.add(Number(actor.id));
   for (const visible of visibleUsers(actor)) {

@@ -2560,3 +2560,21 @@ test('API key scope_users limits customer and domain visibility', async () => {
   assert.equal(body.domains.some((domain) => domain.name === `api-${suffix}.example.test`), false);
   assert.match(JSON.stringify(body), /example\.com/);
 });
+
+test('API key actions deny endpoints outside the selected area', async () => {
+  const owner = db.get("SELECT * FROM users WHERE username='demoadmin'");
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/api-keys', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const created = await fetch(base + '/admin/api-keys/create', {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, user_id: String(owner.id), name: 'domains-only', scopes: 'read', actions: 'domains' }).toString(),
+  });
+  assert.equal(created.status, 200);
+  const secret = /<pre class="code-block">(oa_[^<]+)<\/pre>/.exec(await created.text())?.[1];
+  assert.ok(secret);
+  const domains = await fetch(base + '/api/v1/domains', { headers: { 'X-API-Key': secret } });
+  assert.equal(domains.status, 200);
+  const email = await fetch(base + '/api/v1/email', { headers: { 'X-API-Key': secret } });
+  assert.equal(email.status, 401);
+});

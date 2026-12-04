@@ -3,6 +3,12 @@ import crypto from 'node:crypto';
 import { all, get, run, nowIso } from './db.mjs';
 
 const MAX_ALLOWED_IPS = 50;
+export const API_ACTIONS = ['domains', 'email', 'files', 'customers', 'backups', 'tickets', 'billing', 'dns'];
+
+function cleanActions(input) {
+  const list = Array.isArray(input) ? input : String(input ?? '').split(/[\s,]+/);
+  return [...new Set(list.map(String).filter((action) => API_ACTIONS.includes(action)))];
+}
 
 /* --------------------------------------------------------- IP / CIDR ---------
  * API key IP allowlists historically used `allowed.includes(ip)`, so a CIDR
@@ -198,7 +204,7 @@ function validateScopeUsers(owner, input) {
   return { ok: true, users: names };
 }
 
-export function createKey(userId, { name, scopes = ['read'], allowedIps = [], scopeUsers = [] } = {}, actor = 'admin') {
+export function createKey(userId, { name, scopes = ['read'], allowedIps = [], scopeUsers = [], actions = [] } = {}, actor = 'admin') {
   const user = get('SELECT * FROM users WHERE id = ?', Number(userId));
   if (!user) return { ok: false, error: 'User not found' };
   const validated = validateAllowedIps(allowedIps);
@@ -208,13 +214,14 @@ export function createKey(userId, { name, scopes = ['read'], allowedIps = [], sc
   const hash = crypto.createHash('sha256').update(secret).digest('hex');
   const scoped = validateScopeUsers(user, scopeUsers);
   if (!scoped.ok) return scoped;
-  const r = run('INSERT INTO api_keys(user_id, name, prefix, key_hash, scopes, allowed_ips, scope_users, created_at) VALUES(?,?,?,?,?,?,?,?)',
-    user.id, String(name || 'API key').slice(0, 80), prefix, hash, JSON.stringify(cleanScopes(scopes)), JSON.stringify(validated.rules), JSON.stringify(scoped.users), nowIso());
+  const actionList = cleanActions(actions);
+  const r = run('INSERT INTO api_keys(user_id, name, prefix, key_hash, scopes, allowed_ips, scope_users, actions, created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+    user.id, String(name || 'API key').slice(0, 80), prefix, hash, JSON.stringify(cleanScopes(scopes)), JSON.stringify(validated.rules), JSON.stringify(scoped.users), JSON.stringify(actionList), nowIso());
   run('INSERT INTO audit_log(actor, level, action, target, ip, created_at) VALUES(?,?,?,?,?,?)', actor, 'admin', 'api.key.create', `${user.username}:${prefix}`, '', nowIso());
-  return { ok: true, id: r.lastInsertRowid, secret, prefix, allowedIps: validated.rules, scopeUsers: scoped.users };
+  return { ok: true, id: r.lastInsertRowid, secret, prefix, allowedIps: validated.rules, scopeUsers: scoped.users, actions: actionList };
 }
 
-export function updateKey(id, { name, scopes = [], allowedIps = [], scopeUsers = null }, actor = 'admin') {
+export function updateKey(id, { name, scopes = [], allowedIps = [], scopeUsers = null, actions = null }, actor = 'admin') {
   const row = get('SELECT * FROM api_keys WHERE id = ?', Number(id));
   if (!row) return { ok: false, error: 'Not found' };
   const validated = validateAllowedIps(allowedIps);
@@ -226,8 +233,9 @@ export function updateKey(id, { name, scopes = [], allowedIps = [], scopeUsers =
   const scopesValue = cleanScopes(Array.isArray(scopes) && scopes.length ? scopes : (() => {
     try { return JSON.parse(row.scopes || '[]'); } catch { return ['read']; }
   })());
-  run('UPDATE api_keys SET name = ?, scopes = ?, allowed_ips = ?, scope_users = ? WHERE id = ?',
-    String(name || row.name).slice(0, 80), JSON.stringify(scopesValue), JSON.stringify(validated.rules), JSON.stringify(scoped.users), row.id);
+  const nextActions = actions === null ? (() => { try { return JSON.parse(row.actions || '[]'); } catch { return []; } })() : cleanActions(actions);
+  run('UPDATE api_keys SET name = ?, scopes = ?, allowed_ips = ?, scope_users = ?, actions = ? WHERE id = ?',
+    String(name || row.name).slice(0, 80), JSON.stringify(scopesValue), JSON.stringify(validated.rules), JSON.stringify(scoped.users), JSON.stringify(nextActions), row.id);
   run('INSERT INTO audit_log(actor, level, action, target, ip, created_at) VALUES(?,?,?,?,?,?)', actor, 'admin', 'api.key.update', `${row.prefix}`, '', nowIso());
   return { ok: true, allowedIps: validated.rules, scopeUsers: scoped.users };
 }
@@ -254,14 +262,17 @@ export function keyFromRequest(headers, ip = '', method = 'GET') {
   try { scopes = JSON.parse(row.scopes || '[]'); } catch { scopes = []; }
   let scopeUsers = [];
   try { scopeUsers = JSON.parse(row.scope_users || '[]'); } catch { scopeUsers = []; }
+  let actions = [];
+  try { actions = JSON.parse(row.actions || '[]'); } catch { actions = []; }
   if (method !== 'GET' && !scopes.includes('write') && !scopes.includes('admin')) return null;
   const user = get('SELECT * FROM users WHERE id = ?', row.user_id);
   if (!user || user.suspended) return null;
   run('UPDATE api_keys SET last_used_at = ? WHERE id = ?', nowIso(), row.id);
   user.api_scopes = scopes;
   user.api_key_id = row.id;
-  user.api_key = { id: row.id, name: row.name, prefix: row.prefix, scopes, allowed_ips: allowed, scope_users: scopeUsers };
+  user.api_key = { id: row.id, name: row.name, prefix: row.prefix, scopes, allowed_ips: allowed, scope_users: scopeUsers, actions };
   user.scope_users = scopeUsers;
-  user.auth = { type: 'api_key', key_id: row.id, scopes, scope_users: scopeUsers };
+  user.api_actions = actions;
+  user.auth = { type: 'api_key', key_id: row.id, scopes, scope_users: scopeUsers, actions };
   return user;
 }

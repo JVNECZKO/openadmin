@@ -3,9 +3,16 @@ import { all } from '../db.mjs';
 import { html as h, formatDate } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, badge, alert, form, field, kvList } from '../ui/components.mjs';
-import { listKeys, createKey, revokeKey, updateKey } from '../apikeys.mjs';
+import { listKeys, createKey, revokeKey, updateKey, API_ACTIONS } from '../apikeys.mjs';
 
 const A = '/admin/api-keys';
+
+function actionsField(selected = []) {
+  return field({
+    name: 'actions', type: 'html', full: true,
+    value: h`<div class="field field-full"><span class="field-label">Uprawnienia API (puste = wszystkie w granicach zakresu)</span><div class="radio-row">${API_ACTIONS.map((action) => h`<label class="check-field"><input type="checkbox" name="actions" value="${action}" ${selected.includes(action) ? 'checked' : ''}> <span>${action}</span></label>`)}</div><p class="field-help">Stosowane do kluczy API; read/write/admin nadal obowiązuje.</p></div>`,
+  });
+}
 
 export function register(router) {
   router.get(A, (ctx) => {
@@ -21,6 +28,7 @@ export function register(router) {
         ] }),
         field({ name: 'allowed_ips', label: 'Dozwolone IP (opcjonalnie, po przecinku)', full: true, placeholder: '203.0.113.7, 198.51.100.0/24' }),
         field({ name: 'scope_users', label: 'Zakres klientów (opcjonalnie, po przecinku)', full: true, placeholder: 'klient1, klient2 — puste = cały zakres właściciela' }),
+        actionsField(),
       ], { action: `${A}/create`, csrf: ctx.csrf, submit: 'Wygeneruj klucz' }))}
       ${card('Klucze API', table({
         columns: [
@@ -29,6 +37,7 @@ export function register(router) {
           { label: 'Zakres', render: (r) => JSON.parse(r.scopes || '[]').join(', ') },
           { label: 'IP', render: (r) => JSON.parse(r.allowed_ips || '[]').join(', ') || 'wszystkie' },
           { label: 'Klienci', render: (r) => JSON.parse(r.scope_users || '[]').join(', ') || 'właściciel' },
+          { label: 'Akcje', render: (r) => JSON.parse(r.actions || '[]').join(', ') || 'wszystkie' },
           { label: 'Ostatnio', render: (r) => r.last_used_at ? formatDate(r.last_used_at, { time: true }) : '—' },
         ],
         rows: keys,
@@ -43,6 +52,7 @@ export function register(router) {
         field({ name: 'scopes', label: 'Zakres', type: 'select', value: JSON.parse(editing.scopes || '[]')[0] || 'read', options: ['read', 'write', 'admin'] }),
         field({ name: 'allowed_ips', label: 'Dozwolone IP', value: JSON.parse(editing.allowed_ips || '[]').join(', '), full: true }),
         field({ name: 'scope_users', label: 'Zakres klientów', value: JSON.parse(editing.scope_users || '[]').join(', '), full: true }),
+        actionsField(JSON.parse(editing.actions || '[]')),
       ], { action: `${A}/${editing.id}/update`, csrf: ctx.csrf, submit: 'Zapisz klucz' })) : ''}
       ${card('MCP', h`${kvList([['Endpoint', h`<code>${ctx.req.headers.host ? `https://${ctx.req.headers.host}/mcp` : '/mcp'}</code>`], ['Autoryzacja', 'Bearer <klucz API>'], ['Narzędzia', '14 read-only (list_domains, list_mailboxes, get_health, …)']])}
         <p class="small muted mt-12">Klient MCP wysyła JSON-RPC 2.0: <code>initialize</code>, <code>tools/list</code>, <code>tools/call</code>. Klucz musi mieć zakres read.</p>`)}
@@ -53,7 +63,7 @@ export function register(router) {
   router.post(`${A}/create`, (ctx) => {
     const scopes = [String(ctx.body.scopes || 'read')].filter((s) => ['read', 'write', 'admin'].includes(s));
     const ips = String(ctx.body.allowed_ips || '').split(/[\s,]+/).filter(Boolean);
-    const r = createKey(ctx.body.user_id, { name: ctx.body.name, scopes, allowedIps: ips, scopeUsers: ctx.body.scope_users }, ctx.user.username);
+    const r = createKey(ctx.body.user_id, { name: ctx.body.name, scopes, allowedIps: ips, scopeUsers: ctx.body.scope_users, actions: ctx.body.actions }, ctx.user.username);
     if (!r.ok) return ctx.redirect(`${A}?flash=${encodeURIComponent(r.error)}&type=error`);
     const body = h`${card('Klucz utworzony', h`${alert('Zapisz klucz teraz — nie pokaże się ponownie.', 'warn')}
       <pre class="code-block">${r.secret}</pre>
@@ -62,7 +72,7 @@ export function register(router) {
     return page(ctx, { title: 'Nowy klucz API', subtitle: 'Zapisz go bezpiecznie', body });
   });
   router.post(`${A}/:id/update`, (ctx) => {
-    const r = updateKey(ctx.params.id, { name: ctx.body.name, scopes: [ctx.body.scopes], allowedIps: ctx.body.allowed_ips, scopeUsers: ctx.body.scope_users }, ctx.user.username);
+    const r = updateKey(ctx.params.id, { name: ctx.body.name, scopes: [ctx.body.scopes], allowedIps: ctx.body.allowed_ips, scopeUsers: ctx.body.scope_users, actions: ctx.body.actions }, ctx.user.username);
     return ctx.redirect(`${A}?flash=${encodeURIComponent(r.ok ? 'Klucz zaktualizowany' : r.error)}${r.ok ? '' : '&type=error'}`);
   });
   router.post(`${A}/:id/revoke`, (ctx) => { revokeKey(ctx.params.id, ctx.user.username); return ctx.redirect(`${A}?flash=Klucz%20uniewa%C5%BCniony`); });
