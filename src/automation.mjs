@@ -45,6 +45,10 @@ export const AUTOMATION_JOBS = [
     description: 'Sends new audit_log rows to the configured signed SIEM webhook.',
   },
   {
+    key: 'dns.health', label: 'DNS failover health', interval_seconds: 300, initialDelaySeconds: 150,
+    description: 'Probes BIND and secondary SOA, records failover readiness and alerts administrators.',
+  },
+  {
     key: 'backup.daily', label: 'Daily server backup', interval_seconds: 86400, initialDelaySeconds: 60,
     description: 'Creates one server backup per day; reuses the existing backup engine.',
   },
@@ -546,6 +550,16 @@ async function jobAuditForward() {
   }
 }
 
+async function jobDnsHealth() {
+  try {
+    const { checkDnsFailover } = await import('./dnsfailover.mjs');
+    const state = await checkDnsFailover();
+    return { status: state.state === 'healthy' ? 'ok' : state.state === 'degraded' ? 'warn' : 'error', output: state.summary, observation: state.state };
+  } catch (error) {
+    return { status: 'error', output: `DNS health unavailable: ${error.message}`, error: error.message };
+  }
+}
+
 const HANDLERS = {
   'backup.daily': jobBackupDaily,
   'backup.prune': jobBackupPrune,
@@ -555,6 +569,7 @@ const HANDLERS = {
   'disk.check': jobDiskCheck,
   'domains.renewal': jobDomainsRenewal,
   'audit.forward': jobAuditForward,
+  'dns.health': jobDnsHealth,
   'cleanup.tmp': jobCleanupTmp,
 };
 

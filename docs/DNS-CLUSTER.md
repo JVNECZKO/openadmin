@@ -27,7 +27,19 @@ master. The panel does not install BIND or rewrite the remote named.conf.
   key path are validated; the key path must be an absolute path without spaces.
 - Status and last test time are stored per node.
 
-## Failover
+## Failover readiness
+
+The automation job `dns.health` runs every five minutes:
+
+- probes the local BIND service and every secondary's SOA,
+- stores the result in `dns_cluster_health`,
+- alerts administrators when the primary is down (degraded) or no peer answers
+  (critical).
+
+**Sprawdź failover teraz** performs the same check on demand. This is
+readiness/monitoring; it does not change the registrar delegation:
+
+## Registrar failover
 
 Multiple NS records at the registrar are the failover mechanism. This page
 reports secondary health and replication status; it does **not** rewrite the

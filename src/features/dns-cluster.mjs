@@ -3,12 +3,14 @@ import { html as h, formatDate } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, badge, alert, kvList, field, form } from '../ui/components.mjs';
 import { listNodes, saveNode, deleteNode, testNode, syncNode, clusterState } from '../dnscluster.mjs';
+import { storedFailoverState, checkDnsFailover } from '../dnsfailover.mjs';
 
 const A = '/admin/dns-cluster';
 
 export function register(router) {
   router.get(A, (ctx) => {
     const state = clusterState();
+    const failover = storedFailoverState();
     const body = h`
       ${alert('Primary BIND otrzymuje allow-transfer/also-notify dla węzłów. Secondary musi mieć własną strefę typu slave i BIND; panel synchronizuje pliki stref przez rsync/SSH oraz weryfikuje SOA. Przełączanie NS przy awarii odbywa się po stronie rejestratora/DNS — panel nie przepisuje delegacji bez potwierdzenia.', 'info')}
       ${card('Stan klastra', kvList([
@@ -18,6 +20,11 @@ export function register(router) {
         ['Ostatnio zdrowe', String(state.reachable)],
         ['Transfer policy', state.transferConfigured ? `${state.transferConfigured} adresów` : 'brak węzłów'],
       ]), { sub: 'Replikacja plików stref + health SOA' })}
+      ${card('Failover readiness', h`
+        ${failover ? alert(failover.summary, failover.state === 'healthy' ? 'ok' : failover.state === 'degraded' ? 'warn' : 'danger') : alert('Nie sprawdzono jeszcze stanu BIND/secondary. Uruchom kontrolę failover.', 'info')}
+        ${failover ? kvList([['Stan', failover.state], ['Primary', failover.localOk ? 'odpowiada' : 'brak odpowiedzi'], ['Zdrowe secondary', `${failover.healthyPeers}/${failover.totalPeers}`], ['Ostatnia kontrola', failover.checkedAt]]) : ''}
+        <form method="post" action="${A}/failover" class="inline mt-12"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-secondary" type="submit">Sprawdź failover teraz</button></form>
+      `, { sub: 'BIND + SOA każdego secondary; alert trafia do administratora' })}
       ${card('Dodaj secondary DNS', form([
         field({ name: 'name', label: 'Nazwa', required: true, placeholder: 'dns2.example.com' }),
         field({ name: 'host', label: 'Host / IP', required: true, placeholder: '203.0.113.20' }),
@@ -42,6 +49,11 @@ export function register(router) {
       ${alert('Synchronizacja używa rsync z kluczem SSH i zdalnego `rndc reload`. Wymaga zainstalowanego rsync/SSH i stref slave na secondary. Nie jest to automatyczny failover rejestratora.', 'warn')}
     `;
     return page(ctx, { title: 'Klaster DNS', subtitle: 'Replikacja stref i gotowość secondary', body, wide: true });
+  });
+
+  router.post(`${A}/failover`, async (ctx) => {
+    const state = await checkDnsFailover();
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(state.summary)}${state.state === 'healthy' ? '' : '&type=error'}`);
   });
 
   router.post(`${A}/nodes`, (ctx) => {

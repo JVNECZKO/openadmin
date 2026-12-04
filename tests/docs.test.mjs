@@ -8,5 +8,5 @@ test('README documents usage, configuration and limitations with examples', () =
   assert.match(readme, /OA_DATA_DIR/);
   assert.match(readme, /OA_PROVIDER=linux/);
   assert.match(readme, /Stripe Checkout/);
-  assert.match(readme, /DNS clustering is not implemented/);
+  assert.match(readme, /DNS clustering/);
 });

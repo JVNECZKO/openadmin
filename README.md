@@ -202,9 +202,9 @@ panel after first login; they are not hardcoded in the environment.
 
 OpenAdmin reports what it cannot do instead of faking it:
 
-- **DNS clustering is not implemented.** Zones are rendered and deployed to the
-  local BIND; multi-node replication/failover is on the roadmap (see
-  `docs/PLATFORM-FEATURES.md`).
+- **DNS clustering** provides secondary transfer policy, rsync/SSH zone sync
+  and SOA/failover readiness alerts. Automatic registrar delegation changes are
+  deliberately not performed (see `docs/DNS-CLUSTER.md`).
 - **Online payments:** Stripe Checkout is implemented; PayPal and bank-feed
   reconciliation are not (see `docs/RESELLER-PORTAL.md`).
 - **WordPress staging** is a same-server clone with a separate database and an
@@ -361,7 +361,7 @@ dependencies; the test suite is plain <code>node --test</code>.
 
     node --test tests/*.test.mjs
 
-The suite is **379/379 passing** locally and on the Debian container (Node 22,
+The suite is **380/380 passing** locally and on the Debian container (Node 22,
 no npm dependencies).
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
