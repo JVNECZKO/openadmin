@@ -3,6 +3,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -17,6 +18,7 @@ process.env.OA_SESSION_TTL = '24';
 
 const serverMod = await import('../src/server.mjs');
 const db = await import('../src/db.mjs');
+const appAdminPassword = `test-${crypto.randomBytes(12).toString('hex')}`;
 
 let server;
 let base;
@@ -273,7 +275,7 @@ test('app installation rejects foreign, suspended and unknown targets without in
     const res = await form('/reseller/apps/install', {
       _csrf: token,
       admin_user: 'admin',
-      admin_password: 'long-enough-password',
+      admin_password: appAdminPassword,
       path: '/',
       ...testCase.fields,
     }, resellerCookie);
@@ -287,7 +289,7 @@ test('app installation rejects foreign, suspended and unknown targets without in
   assert.equal(db.get('SELECT COUNT(*) n FROM app_installs').n, installsBefore, 'no app_installs row may be created');
 
   const noCsrf = await form('/reseller/apps/install', {
-    app: 'wordpress', domain: 'example.com', admin_user: 'admin', admin_password: 'long-enough-password', path: '/',
+    app: 'wordpress', domain: 'example.com', admin_user: 'admin', admin_password: appAdminPassword, path: '/',
   }, resellerCookie);
   assert.equal(noCsrf.status, 403, 'CSRF token remains mandatory');
 });
