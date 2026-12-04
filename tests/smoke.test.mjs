@@ -2763,3 +2763,14 @@ test('admin usage alert thresholds save and run', async () => {
   assert.equal(run.status, 302);
   assert.match(run.headers.get('location') || '', /Sprawdzono/);
 });
+
+test('domain transfer readiness page lists owned domains and checklist', async () => {
+  const cookie = await loginAs('demouser');
+  const res = await fetch(base + '/user/domains/transfer', { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Transfer domeny/);
+  assert.match(html, /Checklista transferu/);
+  assert.match(html, /example\.com/);
+  assert.match(html, /Sprawdź status RDAP/);
+});
