@@ -59,6 +59,7 @@ export function navFor(level, caps = {}, opts = {}) {
       U('ssh', 'SSH Keys', '/user/ssh-keys', 'terminal', { cap: caps.ssh }),
       U('tickets', 'Tickets', '/user/tickets', 'ticket'),
       U('portal', 'Portal klienta', '/portal', 'globe'),
+      U('start', 'Pierwsze kroki', '/user/start', 'rocket'),
     ] },
     { title: 'Advanced', items: [
       U('error-pages', 'Error Pages', '/user/error-pages', 'file'),

@@ -2418,3 +2418,28 @@ test('WordPress manager exposes staging, snapshot and rollback update actions', 
   assert.match(html, /Snapshot/);
   assert.match(html, /Aktualizuj z rollbackiem/);
 });
+
+test('guided first ten minutes creates a real starter page without overwriting', async () => {
+  const user = db.get("SELECT * FROM users WHERE username = 'demouser'");
+  const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const name = `start-${suffix}.example.test`;
+  const docroot = path.join(dataDir, 'homes', 'demouser', 'domains', name, 'public_html');
+  const row = db.run('INSERT INTO domains(user_id,username,name,docroot,created_at) VALUES(?,?,?,?,?)', user.id, 'demouser', name, docroot, db.nowIso());
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + '/user/start', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Pierwsze 10 minut/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const created = await fetch(base + '/user/start/site', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, domain_id: String(row.lastInsertRowid) }).toString(),
+  });
+  assert.equal(created.status, 302);
+  const target = path.join(docroot, 'index.html');
+  assert.match(fs.readFileSync(target, 'utf8'), /Twoja strona jest gotowa/);
+  const second = await fetch(base + '/user/start/site', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, domain_id: String(row.lastInsertRowid) }).toString(),
+  });
+  assert.equal(second.status, 302);
+  assert.match(fs.readFileSync(target, 'utf8'), /Twoja strona jest gotowa/);
+});
