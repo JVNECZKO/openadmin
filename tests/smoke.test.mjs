@@ -2538,3 +2538,25 @@ test('push settings page renders Web Push controls', async () => {
   assert.match(html, /data-push-enable/);
   assert.match(html, /applicationServerKey/);
 });
+
+test('API key scope_users limits customer and domain visibility', async () => {
+  const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const owner = db.get("SELECT * FROM users WHERE username='demoadmin'");
+  const outsider = db.run("INSERT INTO users(username,password,email,level,owner,package,created_at) VALUES(?,?,?,?,?,?,?)", `apioutsider${suffix}`, db.hashPassword('demo'), `api${suffix}@example.test`, 'user', null, 'default', db.nowIso());
+  db.run('INSERT INTO domains(user_id,username,name,docroot,created_at) VALUES(?,?,?,?,?)', Number(outsider.lastInsertRowid), `apioutsider${suffix}`, `api-${suffix}.example.test`, `/home/apioutsider${suffix}/public_html`, db.nowIso());
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/api-keys', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const created = await fetch(base + '/admin/api-keys/create', {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, user_id: String(owner.id), name: 'scoped', scopes: 'read', scope_users: 'demouser' }).toString(),
+  });
+  assert.equal(created.status, 200);
+  const secret = /<pre class="code-block">(oa_[^<]+)<\/pre>/.exec(await created.text())?.[1];
+  assert.ok(secret);
+  const api = await fetch(base + '/api/v1/domains', { headers: { 'X-API-Key': secret } });
+  assert.equal(api.status, 200);
+  const body = await api.json();
+  assert.equal(body.domains.some((domain) => domain.name === `api-${suffix}.example.test`), false);
+  assert.match(JSON.stringify(body), /example\.com/);
+});

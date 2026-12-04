@@ -3,7 +3,14 @@ import { all, get, setting } from '../db.mjs';
 import { limitsFor } from '../auth.mjs';
 import { safeJson, pct } from '../util.mjs';
 
+function keyScope(actor) {
+  const list = actor?.api_key?.scope_users || actor?.scope_users;
+  return Array.isArray(list) && list.length ? [...new Set(list.map(String))] : null;
+}
+
 export function ownedUsernames(actor) {
+  const scoped = keyScope(actor);
+  if (scoped) return scoped;
   if (actor.level === 'admin') return null; // null = everyone
   if (actor.level === 'reseller') {
     const scope = actor.team_owner || actor.username;
@@ -15,7 +22,9 @@ export function ownedUsernames(actor) {
 export function visibleUsers(actor, { level = null, suspended = null } = {}) {
   const params = [];
   let sql = 'SELECT * FROM users WHERE 1=1';
-  if (actor.level === 'reseller') { sql += ' AND owner = ?'; params.push(actor.team_owner || actor.username); }
+  const scoped = keyScope(actor);
+  if (scoped) { sql += ` AND username IN (${scoped.map(() => '?').join(',')})`; params.push(...scoped); }
+  else if (actor.level === 'reseller') { sql += ' AND owner = ?'; params.push(actor.team_owner || actor.username); }
   else if (actor.level === 'user') { sql += ' AND id = ?'; params.push(actor.id); }
   if (level) { sql += ' AND level = ?'; params.push(level); }
   if (suspended !== null) { sql += ' AND suspended = ?'; params.push(suspended ? 1 : 0); }
@@ -26,7 +35,9 @@ export function visibleUsers(actor, { level = null, suspended = null } = {}) {
 export function visibleUsersPage(actor, { level = null, suspended = null, q = '', limit = 25, offset = 0 } = {}) {
   const clauses = [];
   const params = [];
-  if (actor.level === 'reseller') { clauses.push('owner = ?'); params.push(actor.team_owner || actor.username); }
+  const scoped = keyScope(actor);
+  if (scoped) { clauses.push(`username IN (${scoped.map(() => '?').join(',')})`); params.push(...scoped); }
+  else if (actor.level === 'reseller') { clauses.push('owner = ?'); params.push(actor.team_owner || actor.username); }
   else if (actor.level === 'user') { clauses.push('id = ?'); params.push(actor.id); }
   if (level) { clauses.push('level = ?'); params.push(level); }
   if (suspended !== null) { clauses.push('suspended = ?'); params.push(suspended ? 1 : 0); }
@@ -43,6 +54,8 @@ export function visibleUsersPage(actor, { level = null, suspended = null, q = ''
 }
 
 export function visibleDomains(actor) {
+  const scoped = keyScope(actor);
+  if (scoped) return all(`SELECT * FROM domains WHERE username IN (${scoped.map(() => '?').join(',')}) ORDER BY is_main DESC, name`, ...scoped);
   if (actor.level === 'admin') return all('SELECT * FROM domains ORDER BY is_main DESC, name');
   if (actor.level === 'reseller') {
     const scope = actor.team_owner || actor.username;
@@ -53,6 +66,8 @@ export function visibleDomains(actor) {
 
 export function canManageUser(actor, target) {
   if (!target) return false;
+  const scoped = keyScope(actor);
+  if (scoped) return scoped.includes(target.username);
   if (actor.level === 'admin') return true;
   if (actor.level === 'reseller') return target.owner === (actor.team_owner || actor.username) && target.level === 'user';
   return target.id === actor.id;
@@ -60,6 +75,8 @@ export function canManageUser(actor, target) {
 
 export function canManageDomain(actor, domain) {
   if (!domain) return false;
+  const scoped = keyScope(actor);
+  if (scoped) return scoped.includes(domain.username);
   if (actor.level === 'admin') return true;
   if (actor.level === 'reseller') {
     const owner = get('SELECT username, owner FROM users WHERE id = ?', domain.user_id);

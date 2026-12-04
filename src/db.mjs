@@ -822,6 +822,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
   key_hash TEXT NOT NULL,
   scopes TEXT NOT NULL DEFAULT '[]',
   allowed_ips TEXT NOT NULL DEFAULT '[]',
+  scope_users TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL,
   last_used_at TEXT,
   revoked_at TEXT
@@ -1030,6 +1031,8 @@ export function getDb() {
       updateSession.run(hash, hash, nowIso(), row.rowid);
     }
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash) WHERE token_hash IS NOT NULL');
+    const keyCols = db.prepare('PRAGMA table_info(api_keys)').all();
+    if (keyCols.length && !keyCols.some((c) => c.name === 'scope_users')) db.exec('ALTER TABLE api_keys ADD COLUMN scope_users TEXT NOT NULL DEFAULT \'[]\'');
     const domainCols = db.prepare('PRAGMA table_info(domains)').all();
     if (domainCols.length) {
       if (!domainCols.some((c) => c.name === 'expires_at')) db.exec('ALTER TABLE domains ADD COLUMN expires_at TEXT');
