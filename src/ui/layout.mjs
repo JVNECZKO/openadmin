@@ -204,7 +204,9 @@ function sidebar({ user, level, caps, path, counts, storage, version }) {
   const brand = setting('brand_name', 'OpenAdmin');
   const subtitle = setting('brand_subtitle', level === 'admin' ? 'Server' : level === 'reseller' ? 'Reseller' : 'Control Panel');
   const logo = setting('brand_logo', '');
-  const groups = navFor(level, caps, { admin: user.level === 'admin', reseller: user.level !== 'user', lang: user?.language || 'pl', mode: user?.ui_mode || 'simple' });
+  let teamPermissions = null;
+  try { teamPermissions = JSON.parse(user?.team_permissions || 'null'); } catch { teamPermissions = null; }
+  const groups = navFor(level, caps, { admin: user.level === 'admin', reseller: user.level !== 'user', lang: user?.language || 'pl', mode: user?.ui_mode || 'simple', teamPermissions });
   const activeGroupIndex = groups.findIndex((g) => g.items.some((i) => isActive(i.href, path)));
   return html`<aside class="sidebar" id="sidebar" data-sidebar aria-label="Panel navigation">
     <div class="sidebar-brand">

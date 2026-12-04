@@ -52,9 +52,13 @@ CREATE TABLE IF NOT EXISTS users (
   must_change_password INTEGER NOT NULL DEFAULT 0,
   api_enabled INTEGER NOT NULL DEFAULT 1,
   twofa_secret TEXT,
-  twofa_enabled INTEGER NOT NULL DEFAULT 0
+  twofa_enabled INTEGER NOT NULL DEFAULT 0,
+  team_owner TEXT,
+  team_role TEXT,
+  team_permissions TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_users_owner ON users(owner);
+CREATE INDEX IF NOT EXISTS idx_users_team_owner ON users(team_owner);
 CREATE INDEX IF NOT EXISTS idx_users_level ON users(level);
 
 CREATE TABLE IF NOT EXISTS domains (
@@ -938,6 +942,12 @@ export function getDb() {
   try {
     const cols = db.prepare('PRAGMA table_info(email_accounts)').all();
     if (!cols.some((c) => c.name === 'mail_hash')) db.exec('ALTER TABLE email_accounts ADD COLUMN mail_hash TEXT');
+    const teamCols = db.prepare('PRAGMA table_info(users)').all();
+    if (teamCols.length) {
+      if (!teamCols.some((c) => c.name === 'team_owner')) db.exec('ALTER TABLE users ADD COLUMN team_owner TEXT');
+      if (!teamCols.some((c) => c.name === 'team_role')) db.exec('ALTER TABLE users ADD COLUMN team_role TEXT');
+      if (!teamCols.some((c) => c.name === 'team_permissions')) db.exec('ALTER TABLE users ADD COLUMN team_permissions TEXT');
+    }
     const userCols = db.prepare('PRAGMA table_info(users)').all();
     if (!userCols.some((c) => c.name === 'suspended_until')) db.exec('ALTER TABLE users ADD COLUMN suspended_until TEXT');
     if (!userCols.some((c) => c.name === 'twofa_secret')) db.exec('ALTER TABLE users ADD COLUMN twofa_secret TEXT');

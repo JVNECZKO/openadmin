@@ -10,6 +10,7 @@ import {
   setInvoicePayment, paymentInvoiceForUser, markInvoicePaidByCustomer, unpaidStripeInvoices,
 } from '../clientportal.mjs';
 import { paymentConfig, savePaymentConfig, stripeSecret, createStripeCheckout, retrieveStripeSession, reconcileStripeSession } from '../payments.mjs';
+import { canTeam } from '../team.mjs';
 
 const R = '/reseller/billing';
 
@@ -141,6 +142,7 @@ export function register(router) {
 
 export function registerResellerBilling(router) {
   router.get(R, (ctx) => {
+    if (!canTeam(ctx.user, 'billing')) return ctx.redirect('/reseller?flash=Brak%20uprawnienia%20do%20faktur&type=error');
     const customers = customerScope(ctx.user.username);
     const invoices = invoicesForReseller(ctx.user.username);
     const brand = brandFor(ctx.user.username);
@@ -195,16 +197,19 @@ export function registerResellerBilling(router) {
   });
 
   router.post(`${R}/branding`, (ctx) => {
+    if (!canTeam(ctx.user, 'billing')) return ctx.redirect('/reseller?flash=Brak%20uprawnienia%20do%20faktur&type=error');
     const result = saveBrand(ctx.user.username, ctx.body, ctx.user.username);
     return ctx.redirect(`${R}?flash=${encodeURIComponent(result.ok ? 'Marka portalu zapisana' : result.error)}${result.ok ? '' : '&type=error'}`);
   });
 
   router.post(`${R}/payments`, (ctx) => {
+    if (!canTeam(ctx.user, 'billing')) return ctx.redirect('/reseller?flash=Brak%20uprawnienia%20do%20faktur&type=error');
     const result = savePaymentConfig(ctx.user.username, ctx.body, ctx.user.username);
     return ctx.redirect(`${R}?flash=${encodeURIComponent(result.ok ? 'Płatności zapisane' : result.error)}${result.ok ? '' : '&type=error'}`);
   });
 
   router.post(`${R}/reconcile`, async (ctx) => {
+    if (!canTeam(ctx.user, 'billing')) return ctx.redirect('/reseller?flash=Brak%20uprawnienia%20do%20faktur&type=error');
     const secret = stripeSecret(ctx.user.username);
     if (!secret) return ctx.redirect(`${R}?flash=Stripe%20nie%20jest%20skonfigurowany&type=error`);
     let paid = 0; let checked = 0; const errors = [];
@@ -220,12 +225,14 @@ export function registerResellerBilling(router) {
   });
 
   router.post(`${R}/invoices`, (ctx) => {
+    if (!canTeam(ctx.user, 'billing')) return ctx.redirect('/reseller?flash=Brak%20uprawnienia%20do%20faktur&type=error');
     const amountCents = Math.round(Number(String(ctx.body.amount || '').replace(',', '.')) * 100);
     const result = createInvoice({ reseller: ctx.user.username, userId: ctx.body.user_id, amountCents, currency: ctx.body.currency, dueAt: ctx.body.due_at, note: ctx.body.note });
     return ctx.redirect(`${R}?flash=${encodeURIComponent(result.ok ? `Faktura ${result.number} wystawiona` : result.error)}${result.ok ? '' : '&type=error'}`);
   });
 
   router.post(`${R}/invoices/:id/paid`, (ctx) => {
+    if (!canTeam(ctx.user, 'billing')) return ctx.redirect('/reseller?flash=Brak%20uprawnienia%20do%20faktur&type=error');
     const result = markInvoicePaid(ctx.user.username, ctx.params.id);
     return ctx.redirect(`${R}?flash=${encodeURIComponent(result.ok ? 'Faktura oznaczona jako opłacona' : result.error)}${result.ok ? '' : '&type=error'}`);
   });

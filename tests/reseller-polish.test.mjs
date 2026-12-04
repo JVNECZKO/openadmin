@@ -453,3 +453,45 @@ test('reseller white-label portal shows invoices and accepts customer tickets', 
   const portalAfter = await getPage('/portal', clientCookie);
   assert.match(portalAfter.html, new RegExp(`Portal ticket ${stamp}`));
 });
+
+test('reseller team roles scope customers and gate billing', async () => {
+  const owner = await getPage('/reseller/team');
+  assert.equal(owner.res.status, 200);
+  assert.match(owner.html, /Zespół resellera/);
+  const token = csrf(owner.html);
+  const pass = `Team-${crypto.randomBytes(10).toString('base64url')}`;
+  const viewerName = `viewer${stamp}`;
+  const viewer = await form('/reseller/team', {
+    _csrf: token, username: viewerName, email: `${viewerName}@example.test`, role: 'viewer', password: pass,
+  }, resellerCookie);
+  assert.equal(viewer.status, 302);
+  const member = db.get('SELECT * FROM users WHERE username = ?', viewerName);
+  assert.equal(member.team_owner, 'demoreseller');
+  assert.equal(member.team_role, 'viewer');
+
+  const viewerCookie = await loginAs(viewerName, pass);
+  const users = await getPage('/reseller/users', viewerCookie);
+  assert.equal(users.res.status, 200);
+  assert.match(users.html, /demouser/, 'team member sees owner customers');
+  const viewerUsers = await getPage('/reseller/users', viewerCookie);
+  const viewerToken = csrf(viewerUsers.html);
+  const blockedCreate = await form('/reseller/users/create', {
+    _csrf: viewerToken, username: `blocked${stamp}`, email: `blocked${stamp}@example.test`, password: pass, package: 'default',
+  }, viewerCookie);
+  assert.equal(blockedCreate.status, 302);
+  assert.equal(db.get('SELECT id FROM users WHERE username = ?', `blocked${stamp}`), null, 'viewer write is rejected');
+  const billing = await getPage('/reseller/billing', viewerCookie);
+  assert.equal(billing.res.status, 302, 'viewer cannot open billing');
+  const team = await getPage('/reseller/team', viewerCookie);
+  assert.equal(team.res.status, 302, 'team management stays owner-only');
+
+  const billingName = `billing${stamp}`;
+  const billingUser = await form('/reseller/team', {
+    _csrf: token, username: billingName, email: `${billingName}@example.test`, role: 'billing', password: pass,
+  }, resellerCookie);
+  assert.equal(billingUser.status, 302);
+  const billingCookie = await loginAs(billingName, pass);
+  const allowed = await getPage('/reseller/billing', billingCookie);
+  assert.equal(allowed.res.status, 200);
+  assert.match(allowed.html, /Portal klienta i faktury/);
+});

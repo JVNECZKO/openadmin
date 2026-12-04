@@ -112,6 +112,7 @@ export function navFor(level, caps = {}, opts = {}) {
       U('r-backups', 'Kopie zapasowe', '/reseller/backups', 'archive'),
       U('r-tickets', 'Zgłoszenia', '/reseller/tickets', 'ticket'),
       U('r-billing', 'Portal i faktury', '/reseller/billing', 'archive'),
+      U('r-team', 'Zespół', '/reseller/team', 'users'),
       U('r-import', 'Import cPanel', '/reseller/cpanel-import', 'download'),
       U('r-passwords', 'Zmiana haseł', '/reseller/passwords', 'key'),
       U('r-message', 'Wiadomość do wszystkich', '/reseller/message-users', 'bell'),
@@ -209,7 +210,18 @@ export function navFor(level, caps = {}, opts = {}) {
   else if (level === 'reseller') groups.push(...resellerGroups);
   else groups.push(...userGroups);
 
-  return groups.map((g) => ({ ...g, title: t(lang, g.title), items: g.items.filter((i) => i.cap !== false).map((i) => ({ ...i, label: t(lang, i.label) })) }));
+  let teamPermissions = null;
+  if (Array.isArray(opts.teamPermissions)) teamPermissions = new Set(opts.teamPermissions);
+  const denied = new Set();
+  if (teamPermissions) {
+    if (!teamPermissions.has('billing')) denied.add('/reseller/billing');
+    if (!teamPermissions.has('settings')) { denied.add('/reseller/settings'); denied.add('/reseller/team'); }
+    if (!teamPermissions.has('customers')) { denied.add('/reseller/users'); denied.add('/reseller/users/create'); denied.add('/reseller/users/quick'); denied.add('/reseller/users/suspended'); denied.add('/reseller/users/move'); denied.add('/reseller/packages'); denied.add('/reseller/bulk'); }
+    if (!teamPermissions.has('domains')) denied.add('/reseller/domains');
+    if (!teamPermissions.has('tickets')) denied.add('/reseller/tickets');
+    if (!teamPermissions.has('backups')) denied.add('/reseller/backups');
+  }
+  return groups.map((g) => ({ ...g, title: t(lang, g.title), items: g.items.filter((i) => i.cap !== false && !denied.has(i.href)).map((i) => ({ ...i, label: t(lang, i.label) })) }));
 }
 
 export function isActive(itemHref, path) {

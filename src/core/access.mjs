@@ -6,7 +6,8 @@ import { safeJson, pct } from '../util.mjs';
 export function ownedUsernames(actor) {
   if (actor.level === 'admin') return null; // null = everyone
   if (actor.level === 'reseller') {
-    return all('SELECT username FROM users WHERE owner = ?', actor.username).map((r) => r.username);
+    const scope = actor.team_owner || actor.username;
+    return all('SELECT username FROM users WHERE owner = ?', scope).map((r) => r.username);
   }
   return [actor.username];
 }
@@ -14,7 +15,7 @@ export function ownedUsernames(actor) {
 export function visibleUsers(actor, { level = null, suspended = null } = {}) {
   const params = [];
   let sql = 'SELECT * FROM users WHERE 1=1';
-  if (actor.level === 'reseller') { sql += ' AND owner = ?'; params.push(actor.username); }
+  if (actor.level === 'reseller') { sql += ' AND owner = ?'; params.push(actor.team_owner || actor.username); }
   else if (actor.level === 'user') { sql += ' AND id = ?'; params.push(actor.id); }
   if (level) { sql += ' AND level = ?'; params.push(level); }
   if (suspended !== null) { sql += ' AND suspended = ?'; params.push(suspended ? 1 : 0); }
@@ -25,7 +26,7 @@ export function visibleUsers(actor, { level = null, suspended = null } = {}) {
 export function visibleUsersPage(actor, { level = null, suspended = null, q = '', limit = 25, offset = 0 } = {}) {
   const clauses = [];
   const params = [];
-  if (actor.level === 'reseller') { clauses.push('owner = ?'); params.push(actor.username); }
+  if (actor.level === 'reseller') { clauses.push('owner = ?'); params.push(actor.team_owner || actor.username); }
   else if (actor.level === 'user') { clauses.push('id = ?'); params.push(actor.id); }
   if (level) { clauses.push('level = ?'); params.push(level); }
   if (suspended !== null) { clauses.push('suspended = ?'); params.push(suspended ? 1 : 0); }
@@ -44,7 +45,8 @@ export function visibleUsersPage(actor, { level = null, suspended = null, q = ''
 export function visibleDomains(actor) {
   if (actor.level === 'admin') return all('SELECT * FROM domains ORDER BY is_main DESC, name');
   if (actor.level === 'reseller') {
-    return all('SELECT d.* FROM domains d JOIN users u ON u.id = d.user_id WHERE u.owner = ? OR u.username = ? ORDER BY d.is_main DESC, d.name', actor.username, actor.username);
+    const scope = actor.team_owner || actor.username;
+    return all('SELECT d.* FROM domains d JOIN users u ON u.id = d.user_id WHERE u.owner = ? OR u.username = ? ORDER BY d.is_main DESC, d.name', scope, scope);
   }
   return all('SELECT * FROM domains WHERE user_id = ? ORDER BY is_main DESC, name', actor.id);
 }
@@ -52,7 +54,7 @@ export function visibleDomains(actor) {
 export function canManageUser(actor, target) {
   if (!target) return false;
   if (actor.level === 'admin') return true;
-  if (actor.level === 'reseller') return target.owner === actor.username && target.level === 'user';
+  if (actor.level === 'reseller') return target.owner === (actor.team_owner || actor.username) && target.level === 'user';
   return target.id === actor.id;
 }
 
@@ -61,7 +63,8 @@ export function canManageDomain(actor, domain) {
   if (actor.level === 'admin') return true;
   if (actor.level === 'reseller') {
     const owner = get('SELECT username, owner FROM users WHERE id = ?', domain.user_id);
-    return domain.username === actor.username || owner?.owner === actor.username;
+    const scope = actor.team_owner || actor.username;
+    return domain.username === scope || owner?.owner === scope;
   }
   return domain.user_id === actor.id;
 }
@@ -83,7 +86,7 @@ export function quota(actor, key, amount = 1) {
   else if (key === 'ftp') used = get('SELECT COUNT(*) n FROM ftp_accounts WHERE user_id = ?', actor.id).n;
   else if (key === 'databases') used = get('SELECT COUNT(*) n FROM databases WHERE user_id = ?', actor.id).n;
   else if (key === 'cron') used = get('SELECT COUNT(*) n FROM cron_jobs WHERE user_id = ?', actor.id).n;
-  else if (key === 'users') used = get('SELECT COUNT(*) n FROM users WHERE owner = ?', actor.username).n;
+  else if (key === 'users') used = get('SELECT COUNT(*) n FROM users WHERE owner = ?', actor.team_owner || actor.username).n;
   else if (key === 'ssl') used = get('SELECT COUNT(*) n FROM ssl_certs WHERE username = ?', actor.username).n;
   return { ok: used + amount <= lim, used, limit: lim, unlimited: false };
 }
@@ -97,8 +100,8 @@ export function countForNav(actor, level) {
     counts['a-tickets'] = get("SELECT COUNT(*) n FROM tickets WHERE status != 'closed'").n;
     counts['a-messages'] = get('SELECT COUNT(*) n FROM messages WHERE level = ?').n;
   } else if (level === 'reseller') {
-    counts['r-users'] = get("SELECT COUNT(*) n FROM users WHERE owner = ?", own).n;
-    counts['r-tickets'] = get('SELECT COUNT(*) n FROM tickets WHERE username IN (SELECT username FROM users WHERE owner = ?) AND status != ?', own, 'closed').n;
+    counts['r-users'] = get("SELECT COUNT(*) n FROM users WHERE owner = ?", actor.team_owner || own).n;
+    counts['r-tickets'] = get('SELECT COUNT(*) n FROM tickets WHERE username IN (SELECT username FROM users WHERE owner = ?) AND status != ?', actor.team_owner || own, 'closed').n;
   } else {
     counts['email'] = get('SELECT COUNT(*) n FROM email_accounts WHERE domain IN (SELECT name FROM domains WHERE user_id = ?)', actor.id).n;
     counts['domains'] = get('SELECT COUNT(*) n FROM domains WHERE user_id = ?', actor.id).n;

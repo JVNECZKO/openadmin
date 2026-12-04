@@ -12,6 +12,8 @@ import { card, table, btn, badge, alert, emptyState, kvList, progress, statCard,
 import { icon } from '../ui/icons.mjs';
 import { domainSelect, paginate, pagination } from '../ui/pages/list.mjs';
 import { registerResellerBilling } from '../features/client-portal.mjs';
+import { register as registerTeam } from '../features/team.mjs';
+import { canTeam, isTeamMember } from '../team.mjs';
 import { countForNav, visibleUsers, visibleDomains, canManageUser, domainFor } from '../core/access.mjs';
 import { usersPage, userForm, quickUserForm, createQuickUser, createUser, updateUser, userDetailPage, toggleSuspend, deleteUser, packagesPage, packageForm, savePackage } from '../features/user-admin.mjs';
 import { rebuildZone } from '../dns.mjs';
@@ -182,8 +184,13 @@ function limitRow(label, used, limit, usedLabel, limitLabel, health) {
 
 /* ------------------------------------------------------------------- data */
 
+function teamDeny(ctx, permission) {
+  if (canTeam(ctx.user, permission)) return null;
+  return ctx.redirect('/reseller?flash=' + encodeURIComponent('Twoja rola nie ma uprawnienia: ' + permission) + '&type=error');
+}
+
 function ownerScope(actor) {
-  return actor.level === 'admin' ? null : actor.username;
+  return actor.level === 'admin' ? null : (actor.team_owner || actor.username);
 }
 
 function groupBy(rows, key) {
@@ -202,14 +209,14 @@ function installedResellerApps(actor) {
     FROM wordpress w
     JOIN domains d ON d.name = w.domain
     JOIN users u ON u.id = d.user_id
-    WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user'`, actor.username, ownerScope(actor));
+    WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user'`, ownerScope(actor), ownerScope(actor));
   const catalogue = all(`SELECT a.type, a.id, a.domain, a.path, a.version, a.status,
       a.admin_user, a.created_at, u.id user_id, u.username, u.suspended user_suspended, d.ssl domain_ssl
     FROM app_installs a
     JOIN users u ON u.id = a.user_id
     LEFT JOIN domains d ON d.name = a.domain AND d.user_id = a.user_id
     WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user' AND a.type IN (${[...CATALOG_TYPES].map(() => '?').join(',')})`,
-  actor.username, ownerScope(actor), ...CATALOG_TYPES);
+  ownerScope(actor), ownerScope(actor), ...CATALOG_TYPES);
   const seen = new Set();
   return [...wordpress, ...catalogue]
     .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
@@ -232,18 +239,18 @@ function customerSnapshot(actor) {
   const customers = visibleUsers(actor, { level: 'user' });
   const domains = all(`SELECT d.*, u.username, u.suspended user_suspended
     FROM domains d JOIN users u ON u.id = d.user_id
-    WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user' ORDER BY d.name`, actor.username, ownerScope(actor));
+    WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user' ORDER BY d.name`, ownerScope(actor), ownerScope(actor));
   const apps = installedResellerApps(actor);
   const tickets = all(`SELECT t.* FROM tickets t JOIN users u ON u.id = t.user_id
-    WHERE u.owner = ? OR ? IS NULL ORDER BY t.updated_at DESC, t.id DESC`, actor.username, ownerScope(actor));
+    WHERE u.owner = ? OR ? IS NULL ORDER BY t.updated_at DESC, t.id DESC`, ownerScope(actor), ownerScope(actor));
   const backups = all(`SELECT b.*, u.username FROM backups b JOIN users u ON u.id = b.user_id
-    WHERE u.owner = ? OR ? IS NULL ORDER BY b.created_at DESC, b.id DESC`, actor.username, ownerScope(actor));
+    WHERE u.owner = ? OR ? IS NULL ORDER BY b.created_at DESC, b.id DESC`, ownerScope(actor), ownerScope(actor));
   const usage = all(`SELECT ud.day, SUM(ud.bandwidth_mb) bandwidth_mb, SUM(ud.disk_mb) disk_mb
     FROM usage_daily ud JOIN users u ON u.username = ud.username
-    WHERE u.owner = ? OR ? IS NULL GROUP BY ud.day ORDER BY ud.day DESC LIMIT 30`, actor.username, ownerScope(actor)).reverse();
+    WHERE u.owner = ? OR ? IS NULL GROUP BY ud.day ORDER BY ud.day DESC LIMIT 30`, ownerScope(actor), ownerScope(actor)).reverse();
   const usageByUser = new Map(all(`SELECT ud.username, SUM(ud.bandwidth_mb) bandwidth_mb
     FROM usage_daily ud JOIN users u ON u.username = ud.username
-    WHERE u.owner = ? OR ? IS NULL GROUP BY ud.username`, actor.username, ownerScope(actor)).map((r) => [r.username, Number(r.bandwidth_mb) || 0]));
+    WHERE u.owner = ? OR ? IS NULL GROUP BY ud.username`, ownerScope(actor), ownerScope(actor)).map((r) => [r.username, Number(r.bandwidth_mb) || 0]));
   const domainsByUser = groupBy(domains, 'user_id');
   const appsByUser = groupBy(apps, 'user_id');
   const ticketsByUser = groupBy(tickets, 'user_id');
@@ -289,7 +296,7 @@ function customerSnapshot(actor) {
 function canManageTicket(actor, ticket) {
   if (!ticket) return false;
   if (actor.level === 'admin') return true;
-  return !!get('SELECT id FROM users WHERE username = ? AND owner = ?', ticket.username, actor.username);
+  return !!get('SELECT id FROM users WHERE username = ? AND owner = ?', ticket.username, actor.team_owner || actor.username);
 }
 
 /* --------------------------------------------------------- one-time results */
@@ -358,8 +365,8 @@ function resellerDashboard(ctx) {
   const bandwidthSource = measuredBandwidth ? 'dzienne pomiary' : 'ostatni znany transfer domen';
   const points = snapshot.usage.map((row) => Number(row.bandwidth_mb) || 0);
   const peak = Math.max(...points, 0);
-  const ipsUsed = get('SELECT COUNT(*) n FROM ips WHERE owner = ?', ctx.user.username).n;
-  const packages = all("SELECT name FROM packages WHERE type = 'user' AND (owner IS NULL OR owner = ?)", ctx.user.username);
+  const ipsUsed = get('SELECT COUNT(*) n FROM ips WHERE owner = ?', ownerScope(ctx.user)).n;
+  const packages = all("SELECT name FROM packages WHERE type = 'user' AND (owner IS NULL OR owner = ?)", ownerScope(ctx.user));
   const appsPending = snapshot.apps.filter((a) => a.status === 'web-installer').length;
   const appsFailed = snapshot.apps.filter((a) => a.status === 'failed' || a.status === 'error').length;
   const healthUsers = healthFor(customers.length, limits.users);
@@ -374,7 +381,7 @@ function resellerDashboard(ctx) {
   const sslCerts = all(`SELECT s.domain, s.expires_at FROM ssl_certs s
     WHERE s.status = 'active' AND s.domain IN (
       SELECT d.name FROM domains d JOIN users u ON u.id = d.user_id WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user'
-    )`, ctx.user.username, ownerScope(ctx.user));
+    )`, ownerScope(ctx.user), ownerScope(ctx.user));
   const expiringCerts = sslCerts.filter((cert) => {
     if (!cert.expires_at) return false;
     const expires = new Date(cert.expires_at).getTime();
@@ -671,7 +678,7 @@ function resellerDns(ctx) {
 /* --------------------------------------------------------------------- IPs */
 
 function resellerIps(ctx) {
-  const ips = all("SELECT * FROM ips WHERE owner = ? OR owner IS NULL OR owner = 'admin' ORDER BY ip", ctx.user.username);
+  const ips = all("SELECT * FROM ips WHERE owner = ? OR owner IS NULL OR owner = 'admin' ORDER BY ip", ownerScope(ctx.user));
   const statusMap = { free: ['wolny', 'muted'], shared: ['współdzielony', 'brand'], server: ['serwerowy', 'ok'] };
   const rows = ips.map((ip) => {
     const [label, tone] = statusMap[ip.status] || [ip.status || '—', 'muted'];
@@ -702,7 +709,7 @@ function resellerIps(ctx) {
 
 function resellerTickets(ctx) {
   const rows = all(`SELECT t.* FROM tickets t JOIN users u ON u.id = t.user_id
-    WHERE u.owner = ? OR ? IS NULL ORDER BY t.created_at DESC, t.id DESC`, ctx.user.username, ownerScope(ctx.user));
+    WHERE u.owner = ? OR ? IS NULL ORDER BY t.created_at DESC, t.id DESC`, ownerScope(ctx.user), ownerScope(ctx.user));
   const open = rows.filter((row) => row.status !== 'closed').length;
   const body = h`${card('Zgłoszenia klientów', table({
     columns: [
@@ -755,7 +762,7 @@ function resellerDomains(ctx) {
     : 'all';
   const allRows = all(`SELECT d.*, u.username, u.package, u.suspended user_suspended, u.id user_id
     FROM domains d JOIN users u ON u.id = d.user_id
-    WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user' ORDER BY d.name`, ctx.user.username, ownerScope(ctx.user));
+    WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user' ORDER BY d.name`, ownerScope(ctx.user), ownerScope(ctx.user));
   const apps = installedResellerApps(ctx.user);
   const appsByDomain = groupBy(apps, 'domain');
   const appCount = (domain) => (appsByDomain.get(domain.name) || []).length;
@@ -890,7 +897,7 @@ function resellerApps(ctx) {
   const customers = visibleUsers(ctx.user, { level: 'user' });
   const customerDomains = all(`SELECT d.*, u.username, u.email, u.suspended user_suspended
     FROM domains d JOIN users u ON u.id = d.user_id
-    WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user' ORDER BY d.name`, ctx.user.username, ownerScope(ctx.user));
+    WHERE (u.owner = ? OR ? IS NULL) AND u.level = 'user' ORDER BY d.name`, ownerScope(ctx.user), ownerScope(ctx.user));
   const installable = customerDomains.filter((domain) => !domain.user_suspended && domain.status === 'active');
   const installed = installedResellerApps(ctx.user);
   const counts = new Map();
@@ -991,6 +998,27 @@ function resellerApps(ctx) {
 
 export function registerResellerRoutes(router) {
   registerResellerBilling(router);
+  registerTeam(router);
+
+  // Team members may read the reseller surface, but every write must match
+  // their role matrix. Wrap POST registrations made below this point.
+  const basePost = router.post.bind(router);
+  router.post = (pattern, handler, opts) => basePost(pattern, (ctx, ...args) => {
+    if (ctx.user && isTeamMember(ctx.user)) {
+      const permission = /^\/reseller\/(?:billing|invoices)/.test(pattern) ? 'billing'
+        : /^\/reseller\/(?:settings|team)/.test(pattern) ? 'settings'
+        : /^\/reseller\/(?:users|packages|bulk)/.test(pattern) ? 'customers'
+        : /^\/reseller\/domains/.test(pattern) ? 'domains'
+        : /^\/reseller\/tickets/.test(pattern) ? 'tickets'
+        : /^\/reseller\/backups/.test(pattern) ? 'backups'
+        : 'settings';
+      if (!canTeam(ctx.user, permission)) {
+        return ctx.redirect('/reseller?flash=' + encodeURIComponent('Twoja rola nie ma uprawnienia do tej operacji') + '&type=error');
+      }
+    }
+    return handler(ctx, ...args);
+  }, opts);
+
   router.get('/reseller', (ctx) => resellerDashboard(ctx));
   router.get('/reseller/domains', (ctx) => resellerDomains(ctx));
   router.get('/reseller/apps', (ctx) => resellerApps(ctx));
@@ -1061,13 +1089,25 @@ export function registerResellerRoutes(router) {
 
   router.get('/reseller/users', (ctx) => usersPage(ctx, { path: `${R}/users` }));
   router.get('/reseller/users/suspended', (ctx) => usersPage(ctx, { path: `${R}/users`, suspended: 1, title: 'Zawieszeni użytkownicy' }));
-  router.get('/reseller/users/quick', (ctx) => quickUserForm(ctx, { path: `${R}/users`, packages: all("SELECT * FROM packages WHERE type = 'user'") }));
-  router.post('/reseller/users/quick', (ctx) => createQuickUser(ctx, { path: `${R}/users`, level: 'user', owner: ctx.user.username }));
-  router.get('/reseller/users/create', (ctx) => userForm(ctx, { path: `${R}/users`, packages: all("SELECT * FROM packages WHERE type = 'user'") }));
-  router.post('/reseller/users/create', (ctx) => createUser(ctx, { path: `${R}/users`, level: 'user', owner: ctx.user.username }));
+  router.get('/reseller/users/quick', (ctx) => {
+    const deny = teamDeny(ctx, 'customers'); if (deny) return deny;
+    return quickUserForm(ctx, { path: `${R}/users`, packages: all("SELECT * FROM packages WHERE type = 'user'") });
+  });
+  router.post('/reseller/users/quick', (ctx) => {
+    const deny = teamDeny(ctx, 'customers'); if (deny) return deny;
+    return createQuickUser(ctx, { path: `${R}/users`, level: 'user', owner: ctx.user.team_owner || ctx.user.username });
+  });
+  router.get('/reseller/users/create', (ctx) => {
+    const deny = teamDeny(ctx, 'customers'); if (deny) return deny;
+    return userForm(ctx, { path: `${R}/users`, packages: all("SELECT * FROM packages WHERE type = 'user'") });
+  });
+  router.post('/reseller/users/create', (ctx) => {
+    const deny = teamDeny(ctx, 'customers'); if (deny) return deny;
+    return createUser(ctx, { path: `${R}/users`, level: 'user', owner: ctx.user.team_owner || ctx.user.username });
+  });
   router.get('/reseller/users/move', (ctx) => {
     const users = visibleUsers(ctx.user, { level: 'user' });
-    const packages = all("SELECT * FROM packages WHERE type = 'user' AND (owner IS NULL OR owner = ?) ORDER BY name", ctx.user.username);
+    const packages = all("SELECT * FROM packages WHERE type = 'user' AND (owner IS NULL OR owner = ?) ORDER BY name", ownerScope(ctx.user));
     const body = h`${card('Przenoszenie klientów', users.length ? h`<div class="table-wrap"><table class="data-table">
       <thead><tr><th>Klient</th><th>Pakiet</th><th>Nowy pakiet</th></tr></thead>
       <tbody>${users.map((user) => h`<tr>
@@ -1086,6 +1126,7 @@ export function registerResellerRoutes(router) {
     return page(ctx, { title: 'Przenoszenie klientów', subtitle: 'Zmiana pakietu lub przypisania konta', body, counts: countForNav(ctx.user, 'reseller') });
   });
   router.post('/reseller/users/:id/move', (ctx) => {
+    const deny = teamDeny(ctx, 'customers'); if (deny) return deny;
     const user = get('SELECT * FROM users WHERE id = ?', Number(ctx.params.id));
     if (!canManageUser(ctx.user, user)) return ctx.redirect(`${R}/users?flash=Access%20denied&type=error`);
     const pkg = get('SELECT name FROM packages WHERE name = ? AND type = ?', String(ctx.body.package || ''), 'user');
@@ -1099,16 +1140,19 @@ export function registerResellerRoutes(router) {
     return userDetailPage(ctx, { path: `${R}/users`, target: user });
   });
   router.post('/reseller/users/:id', (ctx) => {
+    const deny = teamDeny(ctx, 'customers'); if (deny) return deny;
     const user = get('SELECT * FROM users WHERE id = ?', Number(ctx.params.id));
     if (!canManageUser(ctx.user, user)) return ctx.redirect(`${R}/users?flash=Access%20denied&type=error`);
     return updateUser(ctx, { path: `${R}/users`, target: user });
   });
   router.post('/reseller/users/:id/suspend', (ctx) => {
+    const deny = teamDeny(ctx, 'customers'); if (deny) return deny;
     const user = get('SELECT * FROM users WHERE id = ?', Number(ctx.params.id));
     if (!canManageUser(ctx.user, user)) return ctx.redirect(`${R}/users?flash=Access%20denied&type=error`);
     return toggleSuspend(ctx, { path: `${R}/users`, target: user });
   });
   router.post('/reseller/users/:id/delete', (ctx) => {
+    const deny = teamDeny(ctx, 'customers'); if (deny) return deny;
     const user = get('SELECT * FROM users WHERE id = ?', Number(ctx.params.id));
     if (!canManageUser(ctx.user, user)) return ctx.redirect(`${R}/users?flash=Access%20denied&type=error`);
     return deleteUser(ctx, { path: `${R}/users`, target: user });
@@ -1136,6 +1180,7 @@ export function registerResellerRoutes(router) {
     return page(ctx, { title: 'Zaloguj jako klienta', subtitle: user.username, body, counts: countForNav(ctx.user, 'reseller') });
   });
   router.post('/reseller/users/:id/login-as', (ctx) => {
+    const deny = teamDeny(ctx, 'customers'); if (deny) return deny;
     const user = get('SELECT * FROM users WHERE id = ?', Number(ctx.params.id));
     if (!user || user.level !== 'user' || !canManageUser(ctx.user, user)) {
       return ctx.redirect(`${R}/users?flash=${encodeURIComponent('Możesz otworzyć panel tylko swojego klienta.')}&type=error`);
@@ -1181,7 +1226,7 @@ export function registerResellerRoutes(router) {
   });
   router.post('/reseller/packages/:name/delete', (ctx) => {
     const inUse = get('SELECT COUNT(*) n FROM users WHERE package = ?', ctx.params.name).n;
-    if (!inUse) run('DELETE FROM packages WHERE name = ? AND owner = ?', ctx.params.name, ctx.user.username);
+    if (!inUse) run('DELETE FROM packages WHERE name = ? AND owner = ?', ctx.params.name, ownerScope(ctx.user));
     return ctx.redirect(`${R}/packages?flash=` + encodeURIComponent(inUse ? 'Pakiet jest w użyciu' : 'Pakiet usunięty'));
   });
 
@@ -1218,7 +1263,7 @@ export function registerResellerRoutes(router) {
 
   router.get('/reseller/ip-manager', (ctx) => resellerIps(ctx));
   router.post('/reseller/ip-manager/:id/release', (ctx) => {
-    run("UPDATE ips SET owner = NULL, status = 'shared' WHERE id = ? AND owner = ?", Number(ctx.params.id), ctx.user.username);
+    run("UPDATE ips SET owner = NULL, status = 'shared' WHERE id = ? AND owner = ?", Number(ctx.params.id), ownerScope(ctx.user));
     return ctx.redirect(`${R}/ip-manager?flash=Adres%20IP%20zwolniony`);
   });
 
@@ -1233,7 +1278,7 @@ export function registerResellerRoutes(router) {
 
   router.get('/reseller/backups', (ctx) => {
     const rows = all(`SELECT b.*, u.username FROM backups b JOIN users u ON u.id = b.user_id
-      WHERE u.owner = ? OR ? IS NULL ORDER BY b.created_at DESC`, ctx.user.username, ownerScope(ctx.user));
+      WHERE u.owner = ? OR ? IS NULL ORDER BY b.created_at DESC`, ownerScope(ctx.user), ownerScope(ctx.user));
     const body = h`${card('Kopie zapasowe klientów', table({
       columns: [
         { label: 'Klient', render: (backup) => h`<a class="link" href="/reseller/users/${backup.user_id}">${backup.username}</a>` },
@@ -1278,6 +1323,7 @@ export function registerResellerRoutes(router) {
   });
 
   router.get('/reseller/settings', (ctx) => {
+    const deny = teamDeny(ctx, 'settings'); if (deny) return deny;
     const body = h`${card('Ustawienia resellera', h`<form method="post" action="/reseller/settings" class="oa-form">
       <input type="hidden" name="_csrf" value="${ctx.csrf}">
       <div class="form-grid">
@@ -1293,6 +1339,7 @@ export function registerResellerRoutes(router) {
     return page(ctx, { title: 'Ustawienia resellera', subtitle: 'Preferencje Twojego konta', body, counts: countForNav(ctx.user, 'reseller') });
   });
   router.post('/reseller/settings', (ctx) => {
+    const deny = teamDeny(ctx, 'settings'); if (deny) return deny;
     run('UPDATE users SET email = ? WHERE id = ?', String(ctx.body.email || ctx.user.email), ctx.user.id);
     return ctx.redirect('/reseller/settings?flash=Ustawienia%20zapisane');
   });
