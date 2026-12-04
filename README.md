@@ -212,6 +212,8 @@ OpenAdmin reports what it cannot do instead of faking it:
   updates, and serialized URLs in existing content are not rewritten.
 - **Site audit** is static HTML/transport analysis, not Lighthouse and not real
   Core Web Vitals (see `docs/SITE-AUDIT.md`).
+- **Encrypted backup uploads** — AES-256-GCM copy for remote destinations;
+  local archives stay restorable.
 - **Public status page** (`/status`, `/status.json`) reports panel/web/DNS/mail/database
   availability and 30-day uptime without customer data.
 - **Log Center** is a bounded tail viewer (2,000 lines); backup tables show
@@ -363,7 +365,7 @@ dependencies; the test suite is plain <code>node --test</code>.
 
     node --test tests/*.test.mjs
 
-The suite is **392/392 passing** locally and on the Debian container (Node 22,
+The suite is **394/394 passing** locally and on the Debian container (Node 22,
 no npm dependencies).
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.

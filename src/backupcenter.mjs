@@ -25,6 +25,7 @@ import {
   sha256File,
 } from './backups.mjs';
 import { homeRoot } from './paths.mjs';
+import { encryptForUpload } from './backupcrypto.mjs';
 import { which, isRoot } from './sys.mjs';
 
 export const BACKUP_JOB_STAGES = [
@@ -518,9 +519,17 @@ function backupJobHandler(ctx) {
 
     const uploaded = ctx.step('upload', () => {
       if (!server) return { ok: true, destination: 'local', skipped: 'no-remote-destination' };
-      const result = uploadFile(server, backupPath(archive.filename));
-      if (!result.ok) throw new OperationError(`Upload failed: ${result.error}`, 'upload_failed');
-      return result;
+      let encrypted = null;
+      let source = backupPath(archive.filename);
+      try {
+        encrypted = job.scope === 'user' ? encryptForUpload(source, job.target_user) : null;
+        if (encrypted?.ok) source = encrypted.path;
+        const result = uploadFile(server, source);
+        if (!result.ok) throw new OperationError(`Upload failed: ${result.error}`, 'upload_failed');
+        return { ...result, encrypted: !!encrypted, encryption: encrypted ? { algorithm: 'aes-256-gcm', sha256: encrypted.sha256, bytes: encrypted.bytes } : null };
+      } finally {
+        if (encrypted?.path) { try { fs.rmSync(encrypted.path, { force: true }); } catch { /* cleanup best effort */ } }
+      }
     });
 
     ctx.step('prune', () => ({ removed: pruneJob(job) }));

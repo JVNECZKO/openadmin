@@ -2683,3 +2683,19 @@ test('migration wizard saves a plan and toggles cutover', async () => {
   assert.equal(row.cutover, 1);
   assert.equal(row.source_host, 'old.example.test');
 });
+
+test('user backup encryption settings never echo the passphrase', async () => {
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + '/user/backups', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Szyfrowanie uploadu/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const saved = await fetch(base + '/user/backups/encryption', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, passphrase: 'long-enough-passphrase', enabled: '1' }).toString(),
+  });
+  assert.equal(saved.status, 302);
+  const after = await (await fetch(base + '/user/backups', { headers: { Cookie: cookie } })).text();
+  assert.doesNotMatch(after, /long-enough-passphrase/);
+  const row = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'backup_encryption:demouser'").value);
+  assert.equal(row.enabled, true);
+});

@@ -13,6 +13,7 @@ import { icon } from '../ui/icons.mjs';
 import { listCard, paginate, pagination } from '../ui/pages/list.mjs';
 import { quota } from '../core/access.mjs';
 import { createUserBackup, restoreUserBackup, createUserBackupJob, enqueueUserRestore, spawnJobRunner, jobView, inspectTarFile, sha256File, backupPath } from '../backups.mjs';
+import { backupEncryption, saveBackupEncryption } from '../backupcrypto.mjs';
 import { importDatabase } from '../mariadb.mjs';
 import { validateJob, rebuildCrontab, installCrontab, cronMeta } from '../cron.mjs';
 import { systemProvider } from '../providers/index.mjs';
@@ -886,6 +887,13 @@ export function register(router) {
           <form method="post" action="/user/backups/restore" class="row"><input type="hidden" name="_csrf" value="${ctx.csrf}">
             <select name="id">${rows.map((r) => h`<option value="${r.id}">${r.filename}</option>`)}</select>
             <button class="btn btn-secondary" type="submit" data-confirm="Przywrócić tę kopię zapasową?">Restore backup</button></form>`)}
+        ${(() => { const enc = backupEncryption(ctx.user.username); return card('Szyfrowanie uploadu', h`<form method="post" action="/user/backups/encryption" class="oa-form">
+          <input type="hidden" name="_csrf" value="${ctx.csrf}">
+          <p class="small muted">Plik tar.gz pozostaje lokalnie do przywracania; kopia wysyłana do storage jest szyfrowana AES-256-GCM. Passphrase jest przechowywana zaszyfrowana, aby job mógł działać bez Twojej obecności.</p>
+          <div class="field"><label class="field-label" for="backup-pass">Passphrase (min. 12 znaków)</label><input id="backup-pass" name="passphrase" type="password" placeholder="${enc.passphrase_set ? 'zapisana — wpisz nową, aby zmienić' : 'nowa passphrase'}" autocomplete="new-password"></div>
+          <div class="field"><label class="check-field"><input type="checkbox" name="enabled" value="1" ${enc.enabled ? 'checked' : ''}> <span>Szyfruj kopie wysyłane do storage</span></label></div>
+          <div class="form-actions"><button class="btn btn-secondary" type="submit">Zapisz szyfrowanie</button></div>
+        </form>`, { sub: enc.enabled ? 'szyfrowanie włączone' : 'szyfrowanie wyłączone' }); })()}
       </div>
       ${listCard({
         title: 'Backup history', sub: `${rows.length} archive(s)`,
@@ -905,6 +913,11 @@ export function register(router) {
         ],
       })}`;
     return page(ctx, { title: 'Backups', subtitle: 'Create and restore account backups', body });
+  });
+
+  router.post('/user/backups/encryption', (ctx) => {
+    const result = saveBackupEncryption(ctx.user.username, ctx.body);
+    return ctx.redirect(`/user/backups?flash=${encodeURIComponent(result.ok ? 'Ustawienia szyfrowania zapisane' : result.error)}${result.ok ? '' : '&type=error'}`);
   });
 
   router.post('/user/backups/create', (ctx) => {
