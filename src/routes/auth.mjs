@@ -17,6 +17,18 @@ import { card, form, alert, btn, kvList } from '../ui/components.mjs';
 import { icon as ic } from '../ui/icons.mjs';
 
 
+function loginBrand(ctx) {
+  const owner = String(ctx.query.reseller || ctx.body?.reseller || '').trim().toLowerCase();
+  if (!/^[a-z0-9._-]{1,64}$/.test(owner)) return null;
+  const user = get("SELECT username FROM users WHERE username = ? AND level = 'reseller'", owner);
+  if (!user) return null;
+  try {
+    const raw = JSON.parse(setting(`reseller_brand:${owner}`, '') || 'null');
+    if (!raw?.name) return null;
+    return { owner, name: String(raw.name), logo: String(raw.logo || '') };
+  } catch { return null; }
+}
+
 function requestedLocale(ctx) {
   const raw = String(ctx.query.lang || ctx.query.hl || ctx.cookies.oa_lang || '').toLowerCase();
   if (raw.startsWith('pl')) return 'pl';
@@ -56,8 +68,9 @@ export function registerAuthRoutes(router) {
     const next = ctx.query.next ? decodeURIComponent(ctx.query.next) : '';
     const locale = requestedLocale(ctx);
     if (ctx.query.lang || ctx.query.hl) ctx.res.setHeader('Set-Cookie', `oa_lang=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${ctx.secure ? '; Secure' : ''}`);
+    const brand = loginBrand(ctx);
     const markup = renderLogin({
-      locale,
+      locale, brand, reseller: brand?.owner || '',
       csrf: ctx.session?.csrf || '',
       serverName: setting('server_name', config.defaults.serverName),
       demo: config.demo || setting('demo_mode') === '1',
@@ -72,8 +85,9 @@ export function registerAuthRoutes(router) {
     const { username = '', password = '', redirect: next = '' } = ctx.body;
     const result = login(String(username).trim(), String(password), { ip: ctx.ip, ua: ctx.req.headers['user-agent'] });
     if (!result.ok) {
+      const failedBrand = loginBrand(ctx);
       const markup = renderLogin({
-        csrf: '', serverName: setting('server_name', config.defaults.serverName),
+        csrf: '', brand: failedBrand, reseller: failedBrand?.owner || '', serverName: setting('server_name', config.defaults.serverName),
         demo: config.demo || setting('demo_mode') === '1', error: result.error, message: String(next),
         locale: requestedLocale(ctx),
       });

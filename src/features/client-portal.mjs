@@ -188,7 +188,7 @@ export function registerResellerBilling(router) {
           </div>
           <div class="field"><label class="field-label" for="pb-payment">Instrukcja płatności</label><textarea id="pb-payment" name="payment_instructions" rows="3" maxlength="500">${brand.payment_instructions}</textarea></div>
           <div class="field"><label class="field-label" for="pb-footer">Stopka portalu</label><input id="pb-footer" name="footer" value="${brand.footer}" maxlength="300"></div>
-          <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz markę</button><a class="btn btn-secondary" href="/portal">Podgląd portalu</a></div>
+          <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz markę</button><a class="btn btn-secondary" href="/portal">Podgląd portalu</a><a class="btn btn-ghost" href="/login?reseller=${encodeURIComponent(ctx.user.username)}" target="_blank" rel="noopener">Podgląd logowania</a></div>
         </form>`, { sub: 'Klient widzi nazwę, logo, wsparcie i instrukcje płatności.' })}
         ${card('Płatności online', h`<form method="post" action="${R}/payments" class="oa-form">
           <input type="hidden" name="_csrf" value="${ctx.csrf}">

@@ -435,6 +435,17 @@ test('reseller white-label portal shows invoices and accepts customer tickets', 
   assert.equal(foreign.status, 302);
   assert.equal(db.get('SELECT COUNT(*) n FROM invoices WHERE user_id = ?', foreignClient.id).n, 0);
 
+  const brandLogin = await fetch(base + '/login?reseller=demoreseller');
+  assert.equal(brandLogin.status, 200);
+  const brandLoginHtml = await brandLogin.text();
+  assert.match(brandLoginHtml, new RegExp(brandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.doesNotMatch(brandLoginHtml, /OpenAdmin/);
+  const failedLogin = await fetch(base + '/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ username: 'nobody', password: 'wrong', reseller: 'demoreseller' }).toString(),
+  });
+  assert.equal(failedLogin.status, 401);
+  assert.match(await failedLogin.text(), new RegExp(brandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   const clientCookie = await loginAs(client.username);
   const portal = await getPage('/portal', clientCookie);
   assert.equal(portal.res.status, 200);

@@ -53,8 +53,12 @@ portal then gets a **Zapłać online** button.
 Customers and team members of a reseller see the reseller's name, logo and footer
 in the technical panel (`/user` and reseller team views), not only in `/portal`.
 The override is resolved from `reseller_brand:<owner>`; a customer with no
-reseller keeps the global panel branding. Login stays on the global brand until
-the owner is known.
+reseller keeps the global panel branding.
+
+The reseller can share `/login?reseller=<username>`; the login page then uses the
+brand name, logo and footer and preserves the reseller parameter through a failed
+login. The branding card links to this preview. Without the parameter the login
+stays on the global brand because no owner is known yet.
 
 ## Customer portal
 

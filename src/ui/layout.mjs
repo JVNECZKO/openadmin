@@ -424,8 +424,10 @@ export function renderPage({
   return raw(withCsrf(page.value, csrf));
 }
 
-export function renderLogin({ message = '', error = '', csrf = '', serverName = '', demo = false, notice = '', locale = 'en' }) {
+export function renderLogin({ message = '', error = '', csrf = '', serverName = '', demo = false, notice = '', locale = 'en', brand = null, reseller = '' }) {
   const pl = String(locale).toLowerCase().startsWith('pl');
+  const brandName = brand?.name || setting('brand_name', 'OpenAdmin');
+  const brandLogo = brand?.logo || '';
   const t = (en, plText) => (pl ? plText : en);
   const demoAccounts = demo
     ? html`<div class="demo-strip">
@@ -445,7 +447,7 @@ export function renderLogin({ message = '', error = '', csrf = '', serverName = 
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#f5f7fa">
   <meta name="csrf-token" content="${csrf}">
-  <title>${t('Sign in', 'Zaloguj się')} · ${setting('brand_name', 'OpenAdmin')}</title>
+  <title>${t('Sign in', 'Zaloguj się')} · ${brandName}</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/pwa-192.png">
@@ -456,7 +458,7 @@ export function renderLogin({ message = '', error = '', csrf = '', serverName = 
   <div class="login-wrap">
     <section class="login-panel">
       <div class="login-brand">
-        <a class="brand-link" href="/">${brandMark(38)}<span class="brand-text"><strong>${setting('brand_name', 'OpenAdmin')}</strong><em>${serverName || 'Hosting Control Panel'}</em></span></a>
+        <a class="brand-link" href="/">${brandLogo ? html`<img class="brand-logo" src="${brandLogo}" alt="${brandName}" width="38" height="38">` : brandMark(38)}<span class="brand-text"><strong>${brandName}</strong><em>${brand ? 'Portal klienta' : (serverName || 'Hosting Control Panel')}</em></span></a>
       </div>
       <div class="login-card reveal">
         ${setting('template:login.html', '') ? raw(`<div class="template-login">${setting('template:login.html', '')}</div>`) : ''}
@@ -467,6 +469,7 @@ export function renderLogin({ message = '', error = '', csrf = '', serverName = 
         <form method="post" action="/login" class="login-form" autocomplete="on">
           <input type="hidden" name="_csrf" value="${csrf}">
           <input type="hidden" name="redirect" value="${message || ''}">
+          ${reseller ? html`<input type="hidden" name="reseller" value="${reseller}">` : ''}
           <label class="field-label" for="username">${t('Username', 'Nazwa użytkownika')}</label>
           <div class="input-icon">${icon('user', { size: 18 })}<input id="username" name="username" type="text" required autofocus autocomplete="username" placeholder="${t('your-username', 'twoja-nazwa')}"></div>
           <label class="field-label" for="password">${t('Password', 'Hasło')}</label>
@@ -481,7 +484,7 @@ export function renderLogin({ message = '', error = '', csrf = '', serverName = 
         ${notice ? '' : ''}
         <p class="login-help">${t('Need an account? Contact your hosting provider. This panel is free software under the AGPL-3.0.', 'Nie masz konta? Skontaktuj się z hostingodawcą. Panel jest wolnym oprogramowaniem na licencji AGPL-3.0.')}</p>
       </div>
-      <footer class="login-foot"><span>${setting('brand_name', 'OpenAdmin')} v${VERSION}</span><span>${t('100% free · no license fees', '100% darmowy · bez opłat licencyjnych')}</span></footer>
+      <footer class="login-foot"><span>${brandName} v${VERSION}</span><span>${t('100% free · no license fees', '100% darmowy · bez opłat licencyjnych')}</span></footer>
     </section>
     <aside class="login-aside">
       <div class="aside-glow"></div>
