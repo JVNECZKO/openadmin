@@ -2288,3 +2288,17 @@ test('update center persists the maintenance window', async () => {
   });
   assert.equal(reset.status, 302);
 });
+
+test('admin capacity forecast renders and sends a weekly digest notification', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/usage-forecast', { headers: { Cookie: cookie } })).text();
+  assert.match(page, /Prognoza limitów/);
+  assert.match(page, /Tygodniowy raport/);
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const sent = await fetch(base + '/admin/usage-forecast/digest', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(sent.status, 302);
+  assert.ok(db.get("SELECT id FROM notifications WHERE title = 'Tygodniowy raport pojemności' ORDER BY id DESC LIMIT 1"));
+});

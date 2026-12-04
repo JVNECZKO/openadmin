@@ -33,6 +33,7 @@ import { rebuildAll, rebuildZone, deployZones, zoneMeta } from '../dns.mjs';
 import { apply } from '../apply.mjs';
 import { mailStatus, deployMail, syncMail } from '../mail.mjs';
 import { register as registerSetup } from '../features/setup.mjs';
+import { register as registerUsageForecast } from '../features/usage-forecast.mjs';
 import { register as registerHealth } from '../features/health.mjs';
 import { register as registerImporter } from '../features/importer.mjs';
 import { register as registerSecurityCenter } from '../features/security-center.mjs';
@@ -200,6 +201,7 @@ function serviceTone(state) {
 }
 
 export function registerAdminRoutes(router) {
+  registerUsageForecast(router);
   registerWebServer(router);
   registerMariaDb(router);
   registerApps(router);

@@ -124,6 +124,7 @@ export function navFor(level, caps = {}, opts = {}) {
     { title: 'Serwer', items: [
       U('a-home', 'Dashboard', '/admin', 'home'),
       U('a-action-center', 'Action Center', '/admin/action-center', 'alert'),
+      U('a-capacity', 'Prognoza limitów', '/admin/usage-forecast', 'chart'),
       U('a-sysinfo', 'System Information', '/admin/system-info', 'monitor'),
       U('a-health', 'Stan serwera', '/admin/health', 'check'),
       U('a-security', 'Security Center', '/admin/security', 'shield'),

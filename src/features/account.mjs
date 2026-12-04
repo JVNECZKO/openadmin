@@ -6,6 +6,7 @@ import { page } from '../ui/respond.mjs';
 import { card, table, btn, badge, alert, emptyState, kvList, progress } from '../ui/components.mjs';
 import { icon } from '../ui/icons.mjs';
 import { usageChartCard } from '../ui/pages/widgets.mjs';
+import { forecastAccount, daysLabel } from '../usageforecast.mjs';
 import { listCard } from '../ui/pages/list.mjs';
 import { usageSeries, visibleDomains, storageFor } from '../core/access.mjs';
 import { LANGUAGES, UI_MODES } from '../i18n.mjs';
@@ -64,12 +65,14 @@ export function register(router) {
     const fileUsed = Math.max(0, Number(storage.used) - mailUsed - dbUsed - backupUsed);
     const measuredAt = nowIso();
     const forecast = series.slice(-7).reduce((a, r) => a + (r.bandwidth_mb || 0), 0) / Math.max(1, Math.min(7, series.length)) * 30;
+    const limitForecast = forecastAccount({ series, diskLimitMB: lim.disk_mb, bandwidthLimitMB: lim.bandwidth_mb });
     const diskPct = lim.disk_mb ? Math.round((storage.used / lim.disk_mb) * 100) : 0;
     const bwPct = lim.bandwidth_mb ? Math.round((bw / lim.bandwidth_mb) * 100) : 0;
     const body = h`
       ${diskPct >= 80 ? alert(`Dysk zajęty w ${diskPct}% limitu. ${diskPct >= 100 ? 'Nowe pliki mogą zostać odrzucone.' : diskPct >= 90 ? 'Stan krytyczny — natychmiast zaplanuj czyszczenie lub zwiększ pakiet.' : 'Zaplanuj czyszczenie lub zwiększ pakiet.'}`, diskPct >= 90 ? 'danger' : 'warn') : ''}
       ${bwPct >= 80 ? alert(`Transfer zajęty w ${bwPct}% limitu.${bwPct >= 90 ? ' Stan krytyczny.' : ''}`, bwPct >= 90 ? 'danger' : 'warn') : ''}
       ${!series.length ? alert('Brak danych pomiarowych. Admin może uruchomić zbieranie w Administracja → Statystyki.', 'info') : ''}
+      ${limitForecast.atRisk ? alert(`Prognoza: ryzyko wyczerpania limitu. ${limitForecast.disk.risk !== 'ok' ? `Dysk — ${daysLabel(limitForecast.disk.daysLeft)}.` : ''} ${limitForecast.bandwidth.risk !== 'ok' ? `Transfer — ${daysLabel(limitForecast.bandwidth.daysLeft)}.` : ''}`, limitForecast.severity === 'critical' ? 'danger' : 'warn') : ''}
       <div class="stat-grid">
         <div class="stat-card"><div class="stat-icon">${icon('chart', { size: 20 })}</div><div class="stat-body"><span class="stat-label">Transfer (30 dni)</span><strong class="stat-value">${formatBytes(bw)}</strong><span class="stat-sub">${lim.bandwidth_mb ? 'z ' + formatBytes(lim.bandwidth_mb) : 'unlimited'}</span></div></div>
         <div class="stat-card"><div class="stat-icon tone-ok">${icon('database', { size: 20 })}</div><div class="stat-body"><span class="stat-label">Zajęty dysk</span><strong class="stat-value">${formatBytes(storage.used)}</strong><span class="stat-sub">${storage.files} inodes</span></div></div>
@@ -77,6 +80,20 @@ export function register(router) {
         <div class="stat-card"><div class="stat-icon">${icon('globe', { size: 20 })}</div><div class="stat-body"><span class="stat-label">Żądania HTTP</span><strong class="stat-value">${series.reduce((a, r) => a + (r.requests || 0), 0).toLocaleString()}</strong><span class="stat-sub">across ${domains.length} domain(s)</span></div></div>
       </div>
       ${usageChartCard(series, { title: 'Transfer', sub: 'Dzienny transfer, ostatnie 30 dni' })}
+      ${card('Prognoza limitów', h`${table({
+        cls: 'responsive-table',
+        columns: [
+          { label: 'Zasób', dataLabel: 'Zasób', key: 'name' },
+          { label: 'Zużycie', dataLabel: 'Zużycie', render: (r) => `${r.percent}%` },
+          { label: 'Prognoza', dataLabel: 'Prognoza', render: (r) => r.limit ? `${r.projectedPercent}%` : 'bez limitu' },
+          { label: 'Do limitu', dataLabel: 'Do limitu', render: (r) => daysLabel(r.daysLeft) },
+          { label: 'Ryzyko', dataLabel: 'Ryzyko', render: (r) => badge(r.risk === 'ok' || r.risk === 'unlimited' ? 'niskie' : r.risk, r.risk === 'critical' ? 'danger' : r.risk === 'high' || r.risk === 'watch' ? 'warn' : 'ok') },
+        ],
+        rows: [
+          { name: 'Dysk', percent: limitForecast.disk.percent, projectedPercent: limitForecast.disk.projectedPercent, limit: limitForecast.disk.limit, daysLeft: limitForecast.disk.daysLeft, risk: limitForecast.disk.risk },
+          { name: 'Transfer (30 dni)', percent: limitForecast.bandwidth.percent, projectedPercent: limitForecast.bandwidth.projectedPercent, limit: limitForecast.bandwidth.limit, daysLeft: limitForecast.bandwidth.daysLeft, risk: limitForecast.bandwidth.risk },
+        ],
+      })}<p class="small muted mt-12">Prognoza opiera się na średniej z ostatnich 7 dni; przy braku trendu „brak trendu”.</p>`, { sub: 'Kiedy limity mogą się wyczerpać' })}
       <div class="grid grid-2">
         ${card('Zużycie według domeny', h`${table({
           cls: 'responsive-table',
