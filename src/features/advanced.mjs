@@ -14,6 +14,7 @@ import { passwordPolicyError } from '../security.mjs';
 import { homeDir, resolveUserPath, displayPath, provisionDomain } from './files.mjs';
 import { generateAll } from '../webserver.mjs';
 import { installWordPress, wordpressStatus } from '../wordpress.mjs';
+import { createWordPressStaging, createWordPressSnapshot, updateWordPressWithRollback, listWordPressSnapshots } from '../wpstaging.mjs';
 import { installNextcloud, nextcloudStatus } from '../nextcloud.mjs';
 import { appIcon } from '../ui/appicons.mjs';
 import { apply } from '../apply.mjs';
@@ -427,11 +428,44 @@ export function register(router) {
         rows, empty: 'Brak witryn WordPress.',
         createHref: '/user/app-catalog', createLabel: 'Zainstaluj WordPress',
         actions: [
+          { label: 'Staging', form: (r) => `/user/wordpress/${r.id}/staging`, icon: 'copy', confirm: 'Utworzyć kopię staging z osobną bazą?' },
+          { label: 'Snapshot', form: (r) => `/user/wordpress/${r.id}/snapshot`, icon: 'archive' },
+          { label: 'Aktualizuj z rollbackiem', form: (r) => `/user/wordpress/${r.id}/update`, icon: 'refresh', confirm: 'Utworzyć snapshot, zaktualizować core i wtyczki? Przy błędzie pliki i baza wrócą ze snapshotu.' },
           { label: 'Otwórz', href: (r) => `http://${r.domain}${r.path === '/' ? '' : r.path}`, icon: 'globe' },
           { label: 'Usuń', form: (r) => `/user/app-installer/wordpress/${r.id}/delete`, confirm: 'Usunąć witrynę?', icon: 'trash', danger: true },
         ],
       })}`;
     return page(ctx, { title: 'WordPress', subtitle: 'Zarządzaj witrynami WordPress', body, actions: [btn('Katalog aplikacji', { href: '/user/app-catalog', icon: 'cart', variant: 'secondary' })] });
+  });
+
+  router.post('/user/wordpress/:id/staging', (ctx) => {
+    const row = get('SELECT * FROM wordpress WHERE id = ? AND domain IN (SELECT name FROM domains WHERE user_id = ?)', Number(ctx.params.id), ctx.user.id);
+    if (!row) return ctx.redirect('/user/wordpress?flash=Nie%20znaleziono&type=error');
+    const result = createWordPressStaging(ctx.user, row);
+    audit(ctx.user.username, ctx.user.level, 'wordpress.staging', row.domain, ctx.ip);
+    if (!result.ok) return ctx.redirect('/user/wordpress?flash=' + encodeURIComponent(result.error) + '&type=error');
+    return ctx.redirect('/user/wordpress?flash=' + encodeURIComponent(`Staging gotowy: ${result.url}${result.warnings.length ? ' (uwagi: ' + result.warnings.join('; ') + ')' : ''}`));
+  });
+
+  router.post('/user/wordpress/:id/snapshot', (ctx) => {
+    const row = get('SELECT * FROM wordpress WHERE id = ? AND domain IN (SELECT name FROM domains WHERE user_id = ?)', Number(ctx.params.id), ctx.user.id);
+    if (!row) return ctx.redirect('/user/wordpress?flash=Nie%20znaleziono&type=error');
+    const result = createWordPressSnapshot(ctx.user, row, 'manual');
+    audit(ctx.user.username, ctx.user.level, 'wordpress.snapshot', row.domain, ctx.ip);
+    return ctx.redirect('/user/wordpress?flash=' + encodeURIComponent(result.ok ? `Snapshot #${result.id} gotowy` : result.error) + (result.ok ? '' : '&type=error'));
+  });
+
+  router.post('/user/wordpress/:id/update', (ctx) => {
+    const row = get('SELECT * FROM wordpress WHERE id = ? AND domain IN (SELECT name FROM domains WHERE user_id = ?)', Number(ctx.params.id), ctx.user.id);
+    if (!row) return ctx.redirect('/user/wordpress?flash=Nie%20znaleziono&type=error');
+    const result = updateWordPressWithRollback(ctx.user, row);
+    audit(ctx.user.username, ctx.user.level, 'wordpress.update', row.domain, ctx.ip);
+    const body = h`${card('Aktualizacja WordPress', h`
+      ${result.ok ? alert('Aktualizacja zakończona; snapshot pozostaje do dyspozycji.', 'ok') : alert(result.error || 'Aktualizacja nie powiodła się', 'danger')}
+      ${result.rolledBack ? alert('Wykryto błąd — pliki i baza zostały przywrócone ze snapshotu.', 'ok') : ''}
+      ${result.snapshot ? kvList([['Snapshot', `#${result.snapshot}`], ['Core', result.core || '—'], ['Wtyczki', result.plugins || '—'], ['Ostrzeżenia', result.warning || '—']]) : ''}
+      <div class="row mt-18"><a class="btn btn-primary" href="/user/wordpress">Wróć do WordPress</a></div>`)}`;
+    return page(ctx, { title: 'Aktualizacja WordPress', subtitle: row.domain, body });
   });
 
   /* ------------------------------------------------------------------ git */

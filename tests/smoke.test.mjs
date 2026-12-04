@@ -2404,3 +2404,17 @@ test('user can restore one file from a backup without a full restore', async () 
   fs.rmSync(archiveDir, { recursive: true, force: true });
   fs.rmSync(backupFile, { force: true });
 });
+
+test('WordPress manager exposes staging, snapshot and rollback update actions', async () => {
+  const user = db.get("SELECT * FROM users WHERE username = 'demouser'");
+  const domain = db.get('SELECT * FROM domains WHERE user_id = ? ORDER BY id LIMIT 1', user.id);
+  db.run('INSERT INTO wordpress(domain,path,version,db_name,admin_user,admin_password,status,created_at) VALUES(?,?,?,?,?,?,?,?)',
+    domain.name, '/', '6.6', 'demo_wp_test', 'admin', '', 'active', db.nowIso());
+  const cookie = await loginAs('demouser');
+  const res = await fetch(base + '/user/wordpress', { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Staging/);
+  assert.match(html, /Snapshot/);
+  assert.match(html, /Aktualizuj z rollbackiem/);
+});

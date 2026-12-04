@@ -391,6 +391,31 @@ CREATE TABLE IF NOT EXISTS wordpress (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS wordpress_snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  wordpress_id INTEGER NOT NULL REFERENCES wordpress(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL,
+  root TEXT NOT NULL,
+  files_path TEXT,
+  db_name TEXT,
+  db_dump TEXT,
+  reason TEXT,
+  status TEXT NOT NULL DEFAULT 'ready',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS wordpress_staging (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  wordpress_id INTEGER NOT NULL REFERENCES wordpress(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL,
+  source_root TEXT NOT NULL,
+  staging_root TEXT NOT NULL,
+  db_name TEXT,
+  url TEXT,
+  status TEXT NOT NULL DEFAULT 'ready',
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS redirects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   domain_id INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
