@@ -15,6 +15,7 @@ export function register(router) {
       const recovery = all('SELECT * FROM twofa_recovery WHERE user_id = ? AND used_at IS NULL', user.id);
       const body = h`${card('Weryfikacja dwuetapowa', h`
         ${alert('Weryfikacja dwuetapowa jest włączona dla tego konta. Kod jest wymagany przy każdym logowaniu.', 'ok')}
+        <p class="small"><a class="link" href="/user/passkeys">Passkeys i awaryjne odzyskiwanie dostępu →</a></p>
         ${kvList([['Status', badge('włączona', 'ok')], ['Kody odzyskiwania', String(recovery.length)], ['Metoda', 'TOTP (RFC 6238, 30 s, SHA-1)']])}
         <h3 class="form-section">Wyłącz</h3>
         <form method="post" action="/user/2fa/disable" class="oa-form">
@@ -32,7 +33,7 @@ export function register(router) {
     const url = otpauthURL({ account: user.username, secret });
     const qr = qrSvg(url, { size: 220 });
     const body = h`${card('Włącz weryfikację dwuetapową', h`
-      <p class="small muted mb-18">Add this account to your authenticator app, then enter the 6-digit code to confirm.</p>
+      <p class="small muted mb-18">Dodaj konto do aplikacji authenticator i wpisz 6-cyfrowy kod. Możesz też skonfigurować <a class="link" href="/user/passkeys">passkey i link awaryjny</a>.</p>
       <div class="grid grid-2">
         ${kvList([['Konto', user.username], ['Sekret', h`<code>${secret}</code>`], ['Typ', 'Czasowy (TOTP)'], ['Cyfry', '6 / 30 sekund']])}
         <div>
@@ -82,6 +83,9 @@ export function register(router) {
     run('UPDATE users SET twofa_enabled = 0, twofa_secret = NULL WHERE id = ?', user.id);
     reissueSession(ctx);
     run('DELETE FROM twofa_recovery WHERE user_id = ?', user.id);
+    run('DELETE FROM passkeys WHERE user_id = ?', user.id);
+    run('DELETE FROM access_recovery WHERE user_id = ?', user.id);
+    run('DELETE FROM webauthn_challenges WHERE user_id = ?', user.id);
     return ctx.redirect('/user/2fa?flash=Weryfikacja%20dwuetapowa%20wy%C5%82%C4%85czona');
   });
 }

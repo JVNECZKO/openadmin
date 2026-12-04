@@ -501,7 +501,7 @@ test('linux health path probes vhosts, PHP, DB, queue, mailboxes, DNS, TLS and a
       ssoEnabled: () => true,
       http: async () => ({ ok: true, status: 200, body: '<html>login</html>', error: '' }),
       tcp: async () => true,
-      tls: async () => ({ ok: true, protocol: 'TLSv1.3', authorized: true, validTo: '2027-01-01T00:00:00Z', error: '' }),
+      tls: async () => ({ ok: true, protocol: 'TLSv1.3', authorized: true, validTo: '2028-01-01T00:00:00Z', error: '' }),
       dig: (name, type) => {
         if (type === 'A') return ['127.0.0.1'];
         if (name.startsWith('_dmarc.')) return ['v=DMARC1; p=quarantine'];

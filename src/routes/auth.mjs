@@ -79,7 +79,8 @@ export function registerAuthRoutes(router) {
       });
       return { status: 401, html: markup };
     }
-    if (result.user.twofa_enabled) {
+    const hasPasskeys = Number(get('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?', result.user.id)?.n || 0) > 0;
+    if (result.user.twofa_enabled || hasPasskeys) {
       const pending = crypto.randomBytes(24).toString('hex');
       run('INSERT INTO twofa_pending(token, user_id, expires_at) VALUES(?,?,?)', hashSessionToken(pending), result.user.id,
         new Date(Date.now() + 5 * 60 * 1000).toISOString());
@@ -96,17 +97,48 @@ export function registerAuthRoutes(router) {
     return ctx.redirect(target);
   });
 
-  const twofaPage = (error = '', locale = 'pl') => {
+  const twofaPage = (error = '', locale = 'pl', hasPasskeys = false) => {
     const pl = locale === 'pl';
     return h`<!DOCTYPE html><html lang="${pl ? 'pl' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pl ? 'Weryfikacja dwuetapowa' : 'Two-factor authentication'} · OpenAdmin</title><link rel="stylesheet" href="/assets/app.css?v=${VERSION}"><script src="/assets/i18n.js?v=${VERSION}" defer></script></head>
 <body class="login-body"><div class="wm-login"><div class="wm-login-card">
   <h1>${pl ? 'Weryfikacja dwuetapowa' : 'Two-factor authentication'}</h1>
   <p class="small muted">${pl ? 'Wpisz 6-cyfrowy kod z aplikacji authenticator lub kod odzyskiwania.' : 'Enter the 6-digit code from your authenticator app, or a recovery code.'}</p>
   ${error ? h`<div class="alert alert-danger">${error}</div>` : ''}
+  ${hasPasskeys ? h`<button class="btn btn-secondary btn-block" type="button" id="loginPasskey">${pl ? 'Zaloguj passkey' : 'Sign in with passkey'}</button><p class="small muted" data-passkey-status role="status"></p>` : ''}
   <form method="post" action="/login/2fa" class="oa-form">
     <div class="field"><label class="field-label">${pl ? 'Kod uwierzytelniający' : 'Authentication code'}</label><input name="code" autocomplete="one-time-code" inputmode="numeric" required autofocus placeholder="123456"></div>
     <div class="form-actions"><button class="btn btn-primary btn-block" type="submit">${pl ? 'Zweryfikuj' : 'Verify'}</button></div>
   </form>
+  ${hasPasskeys ? h`<script>
+  (() => {
+    const button = document.getElementById('loginPasskey');
+    const status = document.querySelector('[data-passkey-status]');
+    if (!button || !window.PublicKeyCredential) return;
+    const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const unb64 = (value) => Uint8Array.from(atob(String(value).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      if (status) status.textContent = 'Oczekiwanie na passkey…';
+      try {
+        const optionsRes = await fetch('/login/passkey/options', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const options = await optionsRes.json();
+        if (!options.ok) throw new Error(options.error || 'Nie udało się rozpocząć logowania');
+        const publicKey = options.publicKey;
+        publicKey.challenge = unb64(publicKey.challenge);
+        publicKey.allowCredentials = (publicKey.allowCredentials || []).map((c) => ({ ...c, id: unb64(c.id) }));
+        const credential = await navigator.credentials.get({ publicKey });
+        if (!credential) throw new Error('Anulowano logowanie');
+        const r = credential.response;
+        const verifyRes = await fetch('/login/passkey/verify', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ challengeId: options.challengeId, credentialId: credential.id, authenticatorData: b64(r.authenticatorData), clientDataJSON: b64(r.clientDataJSON), signature: b64(r.signature), userHandle: r.userHandle ? b64(r.userHandle) : null }) });
+        const result = await verifyRes.json();
+        if (!result.ok) throw new Error(result.error || 'Passkey odrzucony');
+        window.location.href = result.redirect || '/';
+      } catch (error) {
+        if (status) status.textContent = error.message || 'Błąd passkey';
+      } finally { button.disabled = false; }
+    });
+  })();
+  </script>` : ''}
   <p class="small muted mt-18"><a class="link" href="/login">${pl ? 'Wróć do logowania' : 'Back to sign in'}</a></p>
 </div></div></body></html>`;
   };
@@ -117,7 +149,7 @@ export function registerAuthRoutes(router) {
     const pendingHash = pending ? hashSessionToken(pending) : '';
     const row = pendingHash ? get('SELECT * FROM twofa_pending WHERE token = ?', pendingHash) : null;
     if (!row || new Date(row.expires_at) < new Date()) return ctx.redirect('/login?error=' + encodeURIComponent('Two-factor session expired'));
-    return { status: 200, html: twofaPage('', requestedLocale(ctx)) };
+    return { status: 200, html: twofaPage('', requestedLocale(ctx), Number(get('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?', row.user_id)?.n || 0) > 0) };
   });
 
   router.post('/login/2fa', (ctx) => {
@@ -147,7 +179,7 @@ export function registerAuthRoutes(router) {
         ctx.res.setHeader('Set-Cookie', `OA_2FA=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${ctx.secure ? '; Secure' : ''}`);
         return ctx.redirect('/login?error=' + encodeURIComponent('Too many invalid codes. Sign in again.'));
       }
-      return { status: 401, html: twofaPage('Invalid authentication code.') };
+      return { status: 401, html: twofaPage('Invalid authentication code.', requestedLocale(ctx), Number(get('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?', user.id)?.n || 0) > 0) };
     }
     run('DELETE FROM twofa_pending WHERE token = ?', pendingHash);
     const s = createSession(user, { ip: ctx.ip, ua: ctx.req.headers['user-agent'] });

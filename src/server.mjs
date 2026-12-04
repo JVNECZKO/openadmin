@@ -220,7 +220,7 @@ export async function handle(req, res) {
     const isRawUpload = pathname === '/user/files/upload-stream' && req.method === 'POST'
       && String(req.headers['content-type'] || '').startsWith('application/octet-stream');
     const writeMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
-    const publicWrite = new Set(['/login', '/login/2fa', '/lost-password', '/reset-password']).has(pathname) || pathname === '/webmail' || pathname.startsWith('/webmail/') || pathname === '/autodiscover/autodiscover.xml' || pathname.startsWith('/mail/');
+    const publicWrite = new Set(['/login', '/login/2fa', '/lost-password', '/reset-password']).has(pathname) || pathname === '/webmail' || pathname.startsWith('/webmail/') || pathname === '/autodiscover/autodiscover.xml' || pathname.startsWith('/mail/') || pathname.startsWith('/recover/') || pathname.startsWith('/login/passkey/');
     const apiWrite = pathname.startsWith('/api/') || pathname.startsWith('/CMD_') || pathname === '/mcp' || pathname === '/webdisk' || pathname.startsWith('/webdisk/');
     if (writeMethod && !user && !publicWrite && !apiWrite) {
       req.resume();

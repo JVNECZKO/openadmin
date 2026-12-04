@@ -757,13 +757,14 @@ test('source templates contain no inline style attributes', () => {
 
 test('CSP forbids inline styles and every rendered page uses classes only', async () => {
   const cookie = await loginAs('demoadmin');
-  for (const route of ['/admin', '/admin/security', '/admin/web-server', '/admin/settings', '/user', '/user/app-catalog']) {
+  for (const route of ['/admin', '/admin/security', '/admin/web-server', '/admin/settings', '/user', '/user/app-catalog', '/user/passkeys']) {
     const { res, html } = await page(route, cookie);
     assert.equal(res.status, 200, route);
     const csp = res.headers.get('content-security-policy') || '';
     assert.match(csp, /style-src 'self'(?:;|$)/, `${route}: ${csp}`);
     assert.doesNotMatch(csp, /style-src[^;]*'unsafe-inline'/, route);
     assert.doesNotMatch(html, /\sstyle\s*=/i, `${route} contains an inline style attribute`);
+    assert.doesNotMatch(html, /<script\b(?![^>]*\bnonce=)/i, `${route} contains a script without a nonce`);
   }
 });
 
@@ -993,4 +994,46 @@ test('UX stage 3: invalid mailbox form keeps values and shows an inline error', 
   assert.match(html, /Nazwa skrzynki może zawierać/);
   assert.match(html, /value="Invalid Name"/);
   assert.match(html, /value="2048"/);
+});
+
+test('passkey page and one-time break-glass recovery work end to end', async () => {
+  const cookie = await loginAs('demouser');
+  const before = db.get("SELECT * FROM users WHERE username = 'demouser'");
+  const pageHtml = await page('/user/passkeys', cookie);
+  assert.equal(pageHtml.res.status, 200);
+  assert.match(pageHtml.html, /Passkeys \(WebAuthn\)/);
+  assert.match(pageHtml.html, /Awaryjne odzyskiwanie/);
+  const csrf = pageHtml.html.match(/name="_csrf" value="([^"]+)"/)[1];
+  const options = await fetch(base + '/user/passkeys/options', {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+    body: JSON.stringify({ _csrf: csrf, password: 'demo', label: 'Test' }),
+  });
+  assert.equal(options.status, 200);
+  const optionData = await options.json();
+  assert.equal(optionData.ok, true);
+  assert.equal(optionData.publicKey.rp.id, '127.0.0.1');
+  assert.ok(optionData.publicKey.challenge);
+  const created = await fetch(base + '/user/passkeys/recovery', {
+    method: 'POST', redirect: 'manual',
+    headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, password: 'demo' }).toString(),
+  });
+  assert.equal(created.status, 200);
+  const html = await created.text();
+  const link = html.match(/https?:\/\/[^"<]+\/recover\/([A-Za-z0-9_-]+)/)?.[1];
+  assert.ok(link, 'recovery link is shown once');
+  const form = await page(`/recover/${link}`, '');
+  assert.equal(form.res.status, 200);
+  assert.match(form.html, /Odzyskiwanie dostępu/);
+  const reset = await fetch(base + `/recover/${link}`, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ password: 'Recovered-Pass-2026!', password2: 'Recovered-Pass-2026!' }).toString(),
+  });
+  assert.equal(reset.status, 302);
+  assert.equal(db.get('SELECT twofa_enabled FROM users WHERE username = ?', 'demouser').twofa_enabled, 0);
+  const reused = await fetch(base + `/recover/${link}`, { redirect: 'manual' });
+  assert.equal(reused.status, 404);
+  db.run('UPDATE users SET password = ?, twofa_enabled = ?, twofa_secret = ?, must_change_password = ? WHERE id = ?', before.password, before.twofa_enabled, before.twofa_secret, before.must_change_password, before.id);
+  db.run('DELETE FROM access_recovery WHERE user_id = ?', before.id);
 });

@@ -43,6 +43,7 @@ It is not a mockup. Every screen writes real system artefacts: BIND zones, Maild
 vhosts, crontabs, tar.gz backups, MariaDB databases and TLS certificates.
 
 - **Three panels, one login.** Admin ⊃ Reseller ⊃ User, with package limits enforced in the UI and the API.
+- **Passkeys and break-glass recovery.** WebAuthn second factor plus a one-time emergency link, alongside TOTP and recovery codes.
 - **Four web servers.** Nginx, Apache, OpenLiteSpeed and LiteSpeed Enterprise: detect, generate, validate, deploy.
 - **DirectAdmin-compatible.** All 110 published <code>CMD_API_*</code> commands, plus a JSON REST API and OpenAPI 3.
 - **Real mail.** Mailboxes, quotas, forwarders, autoresponders, catch-all, webmail, IMAP and MTA delivery.

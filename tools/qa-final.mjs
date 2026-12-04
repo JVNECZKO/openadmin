@@ -689,7 +689,7 @@ const CRITICAL = {
 const SHOT_ROUTES = new Set([
   '/admin', '/admin/users/create', '/admin/users/quick', '/admin/settings', '/admin/security', '/admin/health', '/admin/backup-center',
   '/admin/automation', '/admin/web-apps', '/reseller', '/reseller/users/create', '/reseller/users/quick', '/reseller/domains',
-  '/reseller/packages/create', '/user', '/user/app-catalog', '/user/email', '/user/email/new',
+  '/reseller/packages/create', '/user', '/user/app-catalog', '/user/passkeys', '/user/email', '/user/email/new',
   '/user/databases/create', '/user/files', '/user/statistics', '/user/domains/create', '/help', '/login',
 ]);
 const AXE_ROUTES = new Set([
