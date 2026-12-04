@@ -60,6 +60,7 @@ export function navFor(level, caps = {}, opts = {}) {
       U('tickets', 'Tickets', '/user/tickets', 'ticket'),
       U('portal', 'Portal klienta', '/portal', 'globe'),
       U('start', 'Pierwsze kroki', '/user/start', 'rocket'),
+      U('migrate', 'Migracja hostingu', '/user/migrate', 'refresh'),
       U('site-audit', 'Audyt strony', '/user/site-audit', 'chart'),
       U('push', 'Powiadomienia push', '/user/push', 'bell'),
     ] },

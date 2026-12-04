@@ -14,6 +14,7 @@ import * as onboarding from '../features/onboarding.mjs';
 import * as siteAudit from '../features/site-audit.mjs';
 import * as imapMigration from '../features/imap-migration.mjs';
 import * as push from '../features/push.mjs';
+import * as migrationWizard from '../features/migration-wizard.mjs';
 import * as hostedApps from '../features/hosted-apps.mjs';
 import * as wizards from '../features/wizards.mjs';
 import * as help from '../features/help.mjs';
@@ -21,7 +22,7 @@ import { register as registerNotifications } from '../features/notifications.mjs
 import { register as registerWebdisk } from '../features/webdisk.mjs';
 import { register as registerAppCatalog } from '../features/app-catalog.mjs';
 
-const features = [dashboard, domains, email, files, databases, security, account, advanced, twofa, passkeys, clientPortal, onboarding, siteAudit, imapMigration, push, hostedApps, wizards, help, { register: registerNotifications }, { register: registerWebdisk }, { register: registerAppCatalog }];
+const features = [dashboard, domains, email, files, databases, security, account, advanced, twofa, passkeys, clientPortal, onboarding, siteAudit, imapMigration, push, migrationWizard, hostedApps, wizards, help, { register: registerNotifications }, { register: registerWebdisk }, { register: registerAppCatalog }];
 
 export function registerUserRoutes(router) {
   for (const f of features) f.register(router);

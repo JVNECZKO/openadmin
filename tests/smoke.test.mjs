@@ -2659,3 +2659,27 @@ test('public status page and JSON are available without login', async () => {
   assert.match(adminPage, /Status publiczny/);
   assert.match(adminPage, /Sprawdź teraz/);
 });
+
+test('migration wizard saves a plan and toggles cutover', async () => {
+  const cookie = await loginAs('demouser');
+  const res = await fetch(base + '/user/migrate', { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /Migracja hostingu/);
+  assert.match(html, /Checklista/);
+  const csrf = html.match(/name="_csrf" value="([^"]+)"/)[1];
+  const domain = html.match(/<option value="([^"]+)"/)[1];
+  const plan = await fetch(base + '/user/migrate/plan', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, domain, source_host: 'old.example.test', source_ip: '203.0.113.10' }).toString(),
+  });
+  assert.equal(plan.status, 302);
+  const cutover = await fetch(base + '/user/migrate/cutover', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, domain, cutover: '1' }).toString(),
+  });
+  assert.equal(cutover.status, 302);
+  const row = db.get('SELECT * FROM migration_plans WHERE username = ? AND domain = ?', 'demouser', domain);
+  assert.equal(row.cutover, 1);
+  assert.equal(row.source_host, 'old.example.test');
+});

@@ -242,6 +242,20 @@ CREATE TABLE IF NOT EXISTS dns_import_plans (
   applied_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS migration_plans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  username TEXT NOT NULL,
+  domain TEXT NOT NULL,
+  source_host TEXT,
+  source_ip TEXT,
+  source_ns TEXT,
+  cutover INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(username, domain)
+);
+
 CREATE TABLE IF NOT EXISTS migration_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor TEXT NOT NULL,
