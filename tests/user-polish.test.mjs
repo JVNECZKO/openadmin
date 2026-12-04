@@ -4,6 +4,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -22,6 +23,7 @@ const db = await import('../src/db.mjs');
 let server;
 let base;
 let freshUserId = 0;
+const appAdminPassword = `test-${crypto.randomBytes(12).toString('hex')}`;
 
 async function form(url, fields, cookie = '') {
   const res = await fetch(base + url, {
@@ -186,19 +188,19 @@ test('catalogue install endpoints keep CSRF and reject foreign domains', async (
   assert.ok(csrf, 'catalogue must render a CSRF token');
 
   const noCsrf = await form('/user/app-catalog/install', {
-    app: 'joomla', domain: 'example.com', path: '/joomla', title: 'Test', admin_password: 'long-enough-pass',
+    app: 'joomla', domain: 'example.com', path: '/joomla', title: 'Test', admin_password: appAdminPassword,
   }, cookie);
   assert.equal(noCsrf.status, 403);
 
   const foreign = await form('/user/app-catalog/install', {
-    _csrf: csrf, app: 'joomla', domain: 'not-owned.example', path: '/joomla', title: 'Test', admin_password: 'long-enough-pass',
+    _csrf: csrf, app: 'joomla', domain: 'not-owned.example', path: '/joomla', title: 'Test', admin_password: appAdminPassword,
   }, cookie);
   assert.equal(foreign.status, 302);
   assert.match(foreign.headers.get('location'), /^\/user\/app-catalog\?flash=/);
   assert.equal(db.get("SELECT id FROM app_installs WHERE domain = 'not-owned.example'"), null);
 
   const foreignWp = await form('/user/app-installer/wordpress', {
-    _csrf: csrf, domain: 'not-owned.example', path: '/', title: 'Test', admin_password: 'long-enough-pass',
+    _csrf: csrf, domain: 'not-owned.example', path: '/', title: 'Test', admin_password: appAdminPassword,
   }, cookie);
   assert.equal(foreignWp.status, 302);
   assert.match(foreignWp.headers.get('location'), /^\/user\/app-catalog\?flash=/);
