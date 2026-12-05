@@ -2649,6 +2649,7 @@ test('public status page and JSON are available without login', async () => {
   assert.match(page.headers.get('cache-control') || '', /max-age=60/);
   const html = await page.text();
   assert.match(html, /data-public-status/);
+  assert.match(html, /application\/rss\+xml/);
   assert.match(html, /Panel i API/);
   assert.doesNotMatch(html, /demouser|example\.com/);
   const json = await (await fetch(base + '/status.json')).json();
