@@ -51,10 +51,10 @@ export function decryptBackupFile(input, output, passphrase) {
   try { fs.readSync(source2, tag, 0, 16, size - 16); } finally { fs.closeSync(source2); }
   const key = crypto.scryptSync(String(passphrase || ''), salt, 32, { N: 16384, r: 8, p: 1 });
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-  const inputFd = fs.openSync(input, 'r'); const temp = `${output}.tmp-${process.pid}`;
+  const inputFd = fs.openSync(input, 'r'); const temp = `${output}.tmp-${crypto.randomBytes(8).toString('hex')}`;
   let outputFd = null;
   try {
-    outputFd = fs.openSync(temp, 'w', 0o600);
+    outputFd = fs.openSync(temp, 'wx', 0o600);
     const buffer = Buffer.allocUnsafe(1024 * 1024);
     let position = 36; const end = size - 16;
     while (position < end) {
