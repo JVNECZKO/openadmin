@@ -130,7 +130,7 @@ export function createStatusIncident({ title, body = '', severity = 'minor', aff
   const cleanTitle = String(title || '').trim().slice(0, 160);
   if (!cleanTitle) return { ok: false, error: 'Tytuł incydentu jest wymagany' };
   const level = ['minor', 'major', 'critical'].includes(severity) ? severity : 'minor';
-  const services = Array.isArray(affected) ? affected.filter((item) => SERVICES.some((service) => service.id === item)).slice(0, 5) : [];
+  const services = (Array.isArray(affected) ? affected : String(affected || '').split(/[\s,]+/)).filter((item) => SERVICES.some((service) => service.id === item)).slice(0, 5);
   const r = run('INSERT INTO status_incidents(title,body,severity,affected,started_at,created_by,created_at) VALUES(?,?,?,?,?,?,?)',
     cleanTitle, String(body || '').slice(0, 2000), level, JSON.stringify(services), nowIso(), String(actor || 'admin'), nowIso());
   run('CREATE TABLE IF NOT EXISTS status_incident_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, incident_id INTEGER NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'update\', created_at TEXT NOT NULL)');

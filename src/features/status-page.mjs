@@ -1,6 +1,6 @@
 // Public status page plus admin status controls.
 import crypto from 'node:crypto';
-import { html as h, e, formatDate } from '../util.mjs';
+import { html as h, raw, e, formatDate } from '../util.mjs';
 import { setting } from '../db.mjs';
 import { maintenanceState } from '../maintenance.mjs';
 import { page } from '../ui/respond.mjs';
@@ -17,13 +17,14 @@ function statusLabel(status) {
 function publicHtml() {
   const summary = statusSummary();
   const incidents = listStatusIncidents({ limit: 5 });
+  const serviceLabels = new Map(summary.map((service) => [service.id, service.label]));
   const maintenance = maintenanceState();
   const maintenancePlanned = !maintenance.enabled && !maintenance.pending ? false : (maintenance.enabled || maintenance.pending);
   const anyDown = summary.some((service) => service.status === 'down');
   const allOk = summary.every((service) => service.status === 'ok');
   const brand = setting('brand_name', 'OpenAdmin');
   const rows = summary.map((service) => h`<div class="status-row">
-    <div><strong>${service.label}</strong><span class="small muted">${service.description}</span>${service.daily?.length ? `<div class="uptime-bars" role="img" aria-label="Uptime 30 dni: ${service.uptime === null ? 'brak danych' : `${service.uptime}%`}">${service.daily.map((day) => `<span class="uptime-bar is-${day.state}" title="${day.day}: ${day.uptime === null ? 'brak danych' : `${day.uptime}%`}"></span>`).join('')}</div>` : ''}</div>
+    <div><strong>${service.label}</strong><span class="small muted">${service.description}</span>${service.daily?.length ? raw(`<div class="uptime-bars" role="img" aria-label="Uptime 30 dni: ${service.uptime === null ? 'brak danych' : `${service.uptime}%`}">${service.daily.map((day) => `<span class="uptime-bar is-${day.state}" title="${day.day}: ${day.uptime === null ? 'brak danych' : `${day.uptime}%`}"></span>`).join('')}</div>`) : ''}</div>
     <div class="status-meta"><span class="badge ${service.status === 'ok' ? 'ok' : service.status === 'down' ? 'danger' : 'muted'}">${statusLabel(service.status)}</span>${service.uptime !== null ? h`<span class="small muted">${service.uptime}% / 30 dni</span>` : ''}${service.avg_latency_ms !== null ? h`<span class="small muted">${service.avg_latency_ms} ms</span>` : ''}</div>
   </div>`).join('');
   return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Status · ${e(brand)}</title><link rel="stylesheet" href="/assets/app.css?v=${VERSION}"><link rel="alternate" type="application/rss+xml" title="Status RSS" href="/status.rss"><meta http-equiv="refresh" content="120"></head><body class="login-body"><div class="login-wrap single"><div class="login-card" data-public-status>
@@ -32,7 +33,7 @@ function publicHtml() {
     <h1>${anyDown ? 'Częściowa awaria' : allOk ? 'Wszystkie usługi działają' : 'Stan usług'}</h1>
     <p class="small muted">Ostatnia aktualizacja: ${e(summary.map((service) => service.checked_at).filter(Boolean).sort().at(-1)?.slice(0, 16).replace('T', ' ') || 'brak danych')} UTC. Strona odświeża się co 2 minuty.</p>
     <div class="status-list">${rows}</div>
-    ${incidents.length ? `<h2>Incydenty</h2><div class="status-list">${incidents.map((incident) => `<div class="status-row"><div><strong>${e(incident.title)}</strong><span class="small muted">${e(incident.body || '')}</span></div><div class="status-meta"><span class="badge ${incident.active ? 'danger' : 'ok'}">${incident.active ? e(incident.severity) : 'rozwiązany'}</span><span class="small muted">${e(incident.started_at.slice(0, 16).replace('T', ' '))}</span>${incident.updates?.[0] ? `<span class="small muted">Aktualizacja: ${e(incident.updates[0].message)}</span>` : ''}</div></div>`).join('')}</div>` : ''}
+    ${incidents.length ? `<h2>Incydenty</h2><div class="status-list">${incidents.map((incident) => `<div class="status-row"><div><strong>${e(incident.title)}</strong><span class="small muted">${e(incident.body || '')}</span></div><div class="status-meta"><span class="badge ${incident.active ? 'danger' : 'ok'}">${incident.active ? e(incident.severity) : 'rozwiązany'}</span><span class="small muted">${e(incident.started_at.slice(0, 16).replace('T', ' '))}</span>${incident.affected?.length ? `<span class="small muted">Dotyczy: ${e(incident.affected.map((id) => serviceLabels.get(id) || id).join(', '))}</span>` : ''}${incident.updates?.[0] ? `<span class="small muted">Aktualizacja: ${e(incident.updates[0].message)}</span>` : ''}</div></div>`).join('')}</div>` : ''}
     <p class="small muted mt-18">Status pokazuje tylko dostępność usług, bez danych klientów. <a class="link" href="/status.json">JSON</a> · <a class="link" href="/status.rss">RSS</a></p>
   </div></div></body></html>`;
 }
@@ -87,6 +88,7 @@ export function register(router) {
         <div class="form-grid">
           <div class="field"><label class="field-label" for="inc-title">Tytuł</label><input id="inc-title" name="title" required maxlength="160"></div>
           <div class="field"><label class="field-label" for="inc-sev">Poziom</label><select id="inc-sev" name="severity"><option value="minor">minor</option><option value="major">major</option><option value="critical">critical</option></select></div>
+          <div class="field field-full"><span class="field-label">Dotknięte usługi</span><div class="radio-row">${statusSummary().map((service) => h`<label class="check-field"><input type="checkbox" name="affected" value="${service.id}"> <span>${service.label}</span></label>`)}</div></div>
         </div>
         <div class="field"><label class="field-label" for="inc-body">Opis</label><textarea id="inc-body" name="body" rows="2" maxlength="2000"></textarea></div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Opublikuj incydent</button></div>

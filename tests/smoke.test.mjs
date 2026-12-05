@@ -2650,6 +2650,8 @@ test('public status page and JSON are available without login', async () => {
   const html = await page.text();
   assert.match(html, /data-public-status/);
   assert.match(html, /application\/rss\+xml/);
+  assert.match(html, /<div class="uptime-bars"/);
+  assert.doesNotMatch(html, /&lt;div class=&quot;uptime-bars/);
   assert.match(html, /Panel i API/);
   assert.doesNotMatch(html, /demouser|example\.com/);
   const json = await (await fetch(base + '/status.json')).json();
@@ -2846,12 +2848,13 @@ test('public status page publishes and resolves incidents', async () => {
   const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
   const created = await fetch(base + '/admin/status/incidents', {
     method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ _csrf: csrf, title: 'Testowa przerwa DNS', body: 'Trwa naprawa', severity: 'major' }).toString(),
+    body: new URLSearchParams({ _csrf: csrf, title: 'Testowa przerwa DNS', body: 'Trwa naprawa', severity: 'major', affected: 'dns' }).toString(),
   });
   assert.equal(created.status, 302);
   const html = await (await fetch(base + '/status')).text();
   assert.match(html, /Testowa przerwa DNS/);
   assert.match(html, /Trwa naprawa/);
+  assert.match(html, /Dotyczy: DNS/);
   const json = await (await fetch(base + '/status.json')).json();
   assert.equal(json.incidents.some((incident) => incident.title === 'Testowa przerwa DNS'), true);
   assert.equal(json.incidents.some((incident) => Object.hasOwn(incident, 'created_by')), false);
