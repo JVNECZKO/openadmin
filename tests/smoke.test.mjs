@@ -3055,3 +3055,18 @@ test('incident updates stay bounded per incident', async () => {
   for (let i = 0; i < 55; i++) addStatusIncidentUpdate(incident.id, { message: `update-${i}`, status: 'monitoring' }, 'test');
   assert.equal(db.get('SELECT COUNT(*) n FROM status_incident_updates WHERE incident_id = ?', incident.id).n, 50);
 });
+
+test('backup upload encryption uses the saved user passphrase', async () => {
+  const cryptoModule = await import('../src/backupcrypto.mjs');
+  const file = path.join(dataDir, `encrypt-${Date.now()}.tar.gz`);
+  fs.writeFileSync(file, 'backup payload');
+  const saved = cryptoModule.saveBackupEncryption('demouser', { enabled: true, passphrase: 'upload-passphrase-123' });
+  assert.equal(saved.ok, true);
+  const encrypted = cryptoModule.encryptForUpload(file, 'demouser');
+  assert.equal(encrypted.ok, true);
+  assert.equal(fs.existsSync(encrypted.path), true);
+  const restored = `${file}.restored`;
+  cryptoModule.decryptBackupFile(encrypted.path, restored, 'upload-passphrase-123');
+  assert.equal(fs.readFileSync(restored, 'utf8'), 'backup payload');
+  fs.rmSync(file, { force: true }); fs.rmSync(encrypted.path, { force: true }); fs.rmSync(restored, { force: true });
+});
