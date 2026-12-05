@@ -22,7 +22,9 @@ can encrypt without the user present. It is never rendered back into HTML.
     magic "OAENC001" | salt 16B | IV 12B | ciphertext | GCM tag 16B
 
 The key is derived with `scrypt` (N=16384, r=8, p=1) from the passphrase and a
-random salt. A wrong passphrase fails authentication and never writes plaintext.
+random salt. Encryption and decryption stream the archive instead of loading it
+into memory. A wrong passphrase fails authentication and never writes plaintext
+(the temporary output is removed).
 
 ## Scope
 

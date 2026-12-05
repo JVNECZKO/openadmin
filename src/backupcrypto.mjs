@@ -39,12 +39,38 @@ export function encryptBackupFile(input, output, passphrase) {
 }
 
 export function decryptBackupFile(input, output, passphrase) {
-  const data = fs.readFileSync(input);
-  if (data.length < 8 + 16 + 12 + 16 || !data.subarray(0, 8).equals(MAGIC)) throw new Error('Not an OpenAdmin encrypted backup');
-  const salt = data.subarray(8, 24); const iv = data.subarray(24, 36); const tag = data.subarray(data.length - 16); const ciphertext = data.subarray(36, -16);
+  const size = fs.statSync(input).size;
+  if (size < 8 + 16 + 12 + 16) throw new Error('Not an OpenAdmin encrypted backup');
+  const source = fs.openSync(input, 'r');
+  const header = Buffer.alloc(36);
+  try { fs.readSync(source, header, 0, 36, 0); } finally { fs.closeSync(source); }
+  if (!header.subarray(0, 8).equals(MAGIC)) throw new Error('Not an OpenAdmin encrypted backup');
+  const salt = header.subarray(8, 24); const iv = header.subarray(24, 36);
+  const source2 = fs.openSync(input, 'r'); const tag = Buffer.alloc(16);
+  try { fs.readSync(source2, tag, 0, 16, size - 16); } finally { fs.closeSync(source2); }
   const key = crypto.scryptSync(String(passphrase || ''), salt, 32, { N: 16384, r: 8, p: 1 });
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv); decipher.setAuthTag(tag);
-  fs.writeFileSync(output, Buffer.concat([decipher.update(ciphertext), decipher.final()]), { mode: 0o600 });
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  const inputFd = fs.openSync(input, 'r'); const temp = `${output}.tmp-${process.pid}`;
+  const outputFd = fs.openSync(temp, 'w', 0o600);
+  try {
+    const buffer = Buffer.allocUnsafe(1024 * 1024);
+    let position = 36; const end = size - 16;
+    while (position < end) {
+      const read = fs.readSync(inputFd, buffer, 0, Math.min(buffer.length, end - position), position);
+      if (!read) break;
+      position += read;
+      const chunk = decipher.update(buffer.subarray(0, read));
+      if (chunk.length) fs.writeSync(outputFd, chunk);
+    }
+    decipher.setAuthTag(tag);
+    const final = decipher.final();
+    if (final.length) fs.writeSync(outputFd, final);
+  } catch (error) {
+    fs.closeSync(outputFd); fs.closeSync(inputFd); fs.rmSync(temp, { force: true });
+    throw error;
+  }
+  fs.closeSync(outputFd); fs.closeSync(inputFd);
+  fs.renameSync(temp, output);
   return { ok: true, path: output };
 }
 
