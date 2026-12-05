@@ -3005,6 +3005,8 @@ test('public status page announces a planned maintenance window without blocking
   const json = await (await fetch(base + '/status.json')).json();
   assert.equal(json.maintenance.pending, true);
   assert.equal(json.maintenance.active, false);
+  const feed = await (await fetch(base + '/status.rss')).text();
+  assert.match(feed, /Zaplanowane prace serwisowe/);
   assert.notEqual((await fetch(base + '/user')).status, 503);
   await fetch(base + '/admin/maintenance/off', {
     method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
