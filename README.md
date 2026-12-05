@@ -21,7 +21,7 @@ Domains, DNS, mail, files, databases, SSL, backups and a 110-command API — wit
 <p>
   <a href="https://openadmin.live"><strong>Website</strong></a> ·
   <a href="https://openadmin.live/pl/"><strong>Polski</strong></a> ·
-  <a href="https://github.com/JVNECZKO/openadmin/releases/download/v1.1.0/openadmin-1.1.0.tar.gz"><strong>Download v1.1.0</strong></a> ·
+  <a href="https://github.com/JVNECZKO/openadmin/releases/download/v1.2.0/openadmin-1.2.0.tar.gz"><strong>Download v1.2.0</strong></a> ·
   <a href="https://github.com/JVNECZKO/openadmin"><strong>GitHub</strong></a> ·
   <a href="docs/API.md"><strong>API</strong></a> ·
   <a href="docs/LINUX-DEPLOY.md"><strong>Deploy</strong></a>
@@ -73,9 +73,9 @@ Requires **Node.js 22.5+**. Nothing else — not even <code>npm install</code>.
 
 ### Run the demo
 
-    curl -fsSLO 'https://github.com/JVNECZKO/openadmin/releases/download/v1.1.0/openadmin-1.1.0.tar.gz'
-    tar xzf openadmin-1.1.0.tar.gz
-    cd openadmin-1.1.0
+    curl -fsSLO 'https://github.com/JVNECZKO/openadmin/releases/download/v1.2.0/openadmin-1.2.0.tar.gz'
+    tar xzf openadmin-1.2.0.tar.gz
+    cd openadmin-1.2.0
     OA_DEMO=1 node src/server.mjs
 
 Open <http://127.0.0.1:2222> and sign in:

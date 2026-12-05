@@ -3,9 +3,7 @@
 All notable changes to OpenAdmin are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased — 1.2.0 candidate
-
-A large feature branch; version stays 1.1.0 until the release is tagged.
+## 1.2.0 — 2026-12-05
 
 ### Mobile and accessibility
 - PWA shell, install manifest, offline page and Web Push/VAPID.
