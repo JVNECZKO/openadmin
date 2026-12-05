@@ -244,6 +244,33 @@ function port(host, p, timeout = 2500) {
  * Assess SPF, DKIM and DMARC from already-resolved TXT records. Keeping this
  * pure makes the deliverability rules testable without DNS or a live server.
  */
+export function buildDeliveryTrend(rows = [], { days = 30, now = Date.now() } = {}) {
+  const count = Math.max(1, Math.min(90, Number(days) || 30));
+  const byDay = new Map();
+  for (const row of rows || []) {
+    const day = String(row.day || row.created_at || '').slice(0, 10);
+    if (!day) continue;
+    const entry = byDay.get(day) || { delivered: 0, failed: 0, deferred: 0 };
+    if (['delivered', 'failed', 'deferred'].includes(row.status)) entry[row.status] += Number(row.count) || 1;
+    byDay.set(day, entry);
+  }
+  const out = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const day = new Date(now - i * 86400000).toISOString().slice(0, 10);
+    const entry = byDay.get(day) || { delivered: 0, failed: 0, deferred: 0 };
+    const total = entry.delivered + entry.failed + entry.deferred;
+    out.push({ day, ...entry, total, failure_rate: total ? Math.round((entry.failed / total) * 1000) / 10 : null });
+  }
+  return out;
+}
+
+export function deliveryTrend(domain, { days = 30 } = {}) {
+  const since = new Date(Date.now() - (Math.max(1, Math.min(90, Number(days) || 30)) - 1) * 86400000).toISOString().slice(0, 10);
+  const rows = all(`SELECT substr(created_at,1,10) day, status, COUNT(*) count FROM mail_events
+    WHERE domain = ? AND substr(created_at,1,10) >= ? GROUP BY day, status ORDER BY day`, String(domain || ''), since);
+  return buildDeliveryTrend(rows, { days });
+}
+
 export function recordMailAuth(result) {
   if (!result?.ok || !result.email) return null;
   const domain = String(result.email).split('@')[1];

@@ -9,7 +9,7 @@ import {
   mailOverview, queueList, queueAction, syncMailEvents, diagnose,
   listEvents, listFilters, addFilter, removeFilter, listRoutes, saveRoute,
   listRemoteSmtp, saveRemoteSmtp, testRemoteSmtp, activateRemoteSmtp,
-  mailSettings, saveMailSettings, applyEximSettings, blacklist, addBlacklist, recordMailAuth, mailAuthHistory,
+  mailSettings, saveMailSettings, applyEximSettings, blacklist, addBlacklist, recordMailAuth, mailAuthHistory, deliveryTrend,
   removeBlacklist, greylistingSupport, eximBin, applyRouting,
 } from '../mailops.mjs';
 import { listCountries, addCountry, removeCountry, geoipSupport } from '../countryfilter.mjs';
@@ -87,6 +87,22 @@ export function register(router) {
         ],
         rows: history,
       }), { padded: false, sub: 'Ostatnie 20 pomiarów' });
+      const trendDomain = String(ctx.query.domain || '').trim();
+      const trend = trendDomain ? deliveryTrend(trendDomain, { days: 14 }) : [];
+      body += card('Trend dostarczeń', h`
+        <form method="get" action="${A}" class="row mb-12"><input type="hidden" name="tab" value="diagnose"><input name="domain" value="${trendDomain}" placeholder="domena np. example.com"><button class="btn btn-secondary btn-sm" type="submit">Pokaż trend</button></form>
+        ${trend.length ? table({
+          columns: [
+            { label: 'Dzień', key: 'day' },
+            { label: 'Dostarczone', key: 'delivered' },
+            { label: 'Odłożone', key: 'deferred' },
+            { label: 'Błędy', render: (row) => badge(String(row.failed), row.failed ? 'danger' : 'ok') },
+            { label: 'Failure rate', render: (row) => row.failure_rate === null ? '—' : `${row.failure_rate}%` },
+          ],
+          rows: trend.filter((row) => row.total > 0),
+          empty: 'Brak zdarzeń w wybranej domenie.',
+        }) : '<p class="small muted">Wybierz domenę, aby zobaczyć 14-dniowy trend z mail_events.</p>'}
+      `, { padded: false, sub: 'Dostarczone / odłożone / błędy' });
     }
 
     if (t === 'queue') {
