@@ -30,5 +30,5 @@ SHA-256 integrity check passed.
 
 - The register records the panel's non-destructive preview test; it is not a
   full production failover.
-- Row retention is not automatic; export or prune later if required.
+- The register keeps the latest 500 rows; older exercises are pruned on insert.
 - The reminder only notifies; it does not start a restore test by itself.

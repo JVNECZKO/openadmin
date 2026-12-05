@@ -4,6 +4,7 @@ import { all, run, nowIso } from './db.mjs';
 export function recordDrExercise({ runId, filename = '', ok = false, verified = false, entries = 0, error = '', actor = 'system' } = {}) {
   const r = run('INSERT INTO dr_exercises(run_id,filename,ok,verified,entries,error,actor,created_at) VALUES(?,?,?,?,?,?,?,?)',
     Number(runId) || null, String(filename || '').slice(0, 300), ok ? 1 : 0, verified ? 1 : 0, Number(entries) || 0, String(error || '').slice(0, 500), String(actor || 'system'), nowIso());
+  run('DELETE FROM dr_exercises WHERE id NOT IN (SELECT id FROM dr_exercises ORDER BY id DESC LIMIT 500)');
   return { ok: true, id: Number(r.lastInsertRowid) };
 }
 

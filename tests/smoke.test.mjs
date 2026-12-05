@@ -3023,3 +3023,9 @@ test('mail authentication history stays bounded per domain', async () => {
   const count = db.get("SELECT COUNT(*) n FROM mail_auth_history WHERE domain = 'bounded.example.com'").n;
   assert.equal(count, 200);
 });
+
+test('DR exercise register stays bounded at 500 rows', async () => {
+  const dr = await import('../src/drregister.mjs');
+  for (let i = 0; i < 505; i++) dr.recordDrExercise({ runId: 1000 + i, filename: `bounded-${i}.tar.gz`, ok: true, verified: true, entries: 1, actor: 'test' });
+  assert.equal(db.get('SELECT COUNT(*) n FROM dr_exercises').n, 500);
+});
