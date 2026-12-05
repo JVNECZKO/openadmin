@@ -51,7 +51,7 @@ export function saveMaintenance(input = {}, actor = 'admin') {
   if (from && until && new Date(from) >= new Date(until)) return { ok: false, error: 'Początek prac musi być przed końcem' };
   const message = String(input.message || '').trim().slice(0, 500) || 'Trwają planowane prace serwisowe. Wróć za chwilę.';
   const allowAdmin = input.allow_admin === '1';
-  const startedAt = enabled ? (current.started_at || from || nowIso()) : '';
+  const startedAt = enabled ? (from || current.started_at || nowIso()) : '';
   setSetting(KEY, JSON.stringify({ enabled, from, until, message, allow_admin: allowAdmin, started_at: startedAt }));
   try { audit(actor, 'admin', 'maintenance.update', enabled ? `on until ${until || 'manual'}` : 'off', ''); } catch { /* best effort */ }
   return { ok: true, enabled, from, until };
