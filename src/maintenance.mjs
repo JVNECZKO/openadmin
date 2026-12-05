@@ -9,7 +9,7 @@ export function maintenanceWindowState(raw = {}, now = Date.now()) {
   const until = raw.until ? new Date(raw.until).getTime() : null;
   const current = Number(now);
   const expired = !!(until && Number.isFinite(until) && until <= current);
-  const pending = !!(from && Number.isFinite(from) && from > current);
+  const pending = !!(enabled && from && Number.isFinite(from) && from > current);
   return { enabled, active: enabled && !expired && !pending, expired, pending, from: Number.isFinite(from) ? new Date(from).toISOString() : '', until: Number.isFinite(until) ? new Date(until).toISOString() : '' };
 }
 

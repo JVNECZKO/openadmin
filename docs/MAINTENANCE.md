@@ -14,8 +14,9 @@ status endpoints reachable.
 - When **Administratorzy zachowują dostęp** is checked, admins bypass the
   block. Without it, admins are blocked too, except `/admin/maintenance/` where
   they can turn the mode off.
-- A configured `from` schedules the start and `until` automatically expires the
-  state; the page refreshes every two minutes and does not leak customer data.
+- A configured `from` schedules the start only while the mode is enabled, and
+  `until` automatically expires the state; a disabled window is not announced.
+  The page refreshes every two minutes and does not leak customer data.
 
 ## API
 
