@@ -82,7 +82,7 @@ export function statusJson() {
     generated_at: nowIso(),
     services: statusSummary(),
     maintenance: (() => { const state = maintenanceState(); return { active: state.enabled, until: state.until || null, message: state.enabled ? state.message : '' }; })(),
-    incidents: listStatusIncidents({ limit: 5 }).map(({ id, title, body, severity, started_at, resolved_at, active }) => ({ id, title, body, severity, started_at, resolved_at, active })),
+    incidents: listStatusIncidents({ limit: 5 }).map(({ id, title, body, severity, started_at, resolved_at, active, updates }) => ({ id, title, body, severity, started_at, resolved_at, active, updates: (updates || []).map(({ message, status, created_at }) => ({ message, status, created_at })) })),
     note: 'Sandbox checks only the panel; system services are unknown until OA_PROVIDER=linux.',
   };
 }
@@ -111,7 +111,25 @@ export function createStatusIncident({ title, body = '', severity = 'minor', aff
   const services = Array.isArray(affected) ? affected.filter((item) => SERVICES.some((service) => service.id === item)).slice(0, 5) : [];
   const r = run('INSERT INTO status_incidents(title,body,severity,affected,started_at,created_by,created_at) VALUES(?,?,?,?,?,?,?)',
     cleanTitle, String(body || '').slice(0, 2000), level, JSON.stringify(services), nowIso(), String(actor || 'admin'), nowIso());
+  run('CREATE TABLE IF NOT EXISTS status_incident_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, incident_id INTEGER NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'update\', created_at TEXT NOT NULL)');
   return { ok: true, id: Number(r.lastInsertRowid) };
+}
+
+export function addStatusIncidentUpdate(id, { message = '', status = 'update' } = {}, actor = 'admin') {
+  ensureIncidentTable();
+  const row = get('SELECT * FROM status_incidents WHERE id = ?', Number(id));
+  if (!row) return { ok: false, error: 'Nie znaleziono incydentu' };
+  const text = String(message || '').trim().slice(0, 2000);
+  if (!text) return { ok: false, error: 'Treść aktualizacji jest wymagana' };
+  run('CREATE TABLE IF NOT EXISTS status_incident_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, incident_id INTEGER NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'update\', created_at TEXT NOT NULL)');
+  run('INSERT INTO status_incident_updates(incident_id,message,status,created_at) VALUES(?,?,?,?)', row.id, text, ['update', 'monitoring', 'identified', 'resolved'].includes(status) ? status : 'update', nowIso());
+  return { ok: true };
+}
+
+export function incidentUpdates(id) {
+  ensureIncidentTable();
+  run('CREATE TABLE IF NOT EXISTS status_incident_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, incident_id INTEGER NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'update\', created_at TEXT NOT NULL)');
+  return all('SELECT * FROM status_incident_updates WHERE incident_id = ? ORDER BY id DESC LIMIT 20', Number(id));
 }
 
 export function resolveStatusIncident(id, actor = 'admin') {
@@ -127,6 +145,7 @@ export function listStatusIncidents({ includeResolved = true, limit = 20 } = {})
   const where = includeResolved ? '1=1' : 'resolved_at IS NULL';
   return all(`SELECT * FROM status_incidents WHERE ${where} ORDER BY id DESC LIMIT ?`, Math.max(1, Math.min(100, Number(limit) || 20))).map((row) => ({
     ...row,
+    updates: incidentUpdates(row.id),
     affected: (() => { try { return JSON.parse(row.affected || '[]'); } catch { return []; } })(),
     active: !row.resolved_at,
   }));

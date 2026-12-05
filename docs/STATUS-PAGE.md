@@ -33,7 +33,8 @@ percentage. Samples older than 120 days are pruned.
 Admin → **Status publiczny** can publish an incident with title, description and
 severity (minor/major/critical). Active incidents appear on `/status` and in
 `/status.json`; resolving removes them from the active list but keeps history in
-the admin table. Incidents never include customer data.
+the admin table. Admins can append updates (`monitoring`, `identified`,
+`resolved`); the newest update is shown publicly. Incidents never include customer data.
 
 ## Operations
 
