@@ -3139,8 +3139,11 @@ test('vacation delete is scoped to the domain owner', async () => {
 
 test('passkey delete is scoped to the signed-in account', async () => {
   const admin = db.get("SELECT * FROM users WHERE username='demoadmin'");
+  const attacker = db.get("SELECT * FROM users WHERE username='demouser'");
   const row = db.run('INSERT INTO passkeys(user_id,credential_id,public_key,alg,sign_count,label,created_at) VALUES(?,?,?,?,?,?,?)', admin.id, `cred-${Date.now()}`, 'pk', -7, 0, 'admin key', db.nowIso());
-  const cookie = await loginAs('demouser');
+  const { createSession, cookieName } = await import('../src/auth.mjs');
+  const session = createSession(attacker);
+  const cookie = `${cookieName()}=${session.token}`;
   const page = await (await fetch(base + '/user/passkeys', { headers: { Cookie: cookie } })).text();
   const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
   const response = await fetch(base + `/user/passkeys/${row.lastInsertRowid}/delete`, {
@@ -3170,4 +3173,21 @@ test('deleting a DNS record writes an audit entry', async () => {
   });
   assert.equal(response.status, 302);
   assert.equal(Boolean(db.get("SELECT id FROM audit_log WHERE actor='demouser' AND action='dns.delete'")), true);
+});
+
+test('the signed-in user can delete their own passkey', async () => {
+  const user = db.get("SELECT * FROM users WHERE username='demouser'");
+  const row = db.run('INSERT INTO passkeys(user_id,credential_id,public_key,alg,sign_count,label,created_at) VALUES(?,?,?,?,?,?,?)', user.id, `own-${Date.now()}`, 'pk', -7, 0, 'own key', db.nowIso());
+  const { createSession, cookieName } = await import('../src/auth.mjs');
+  const session = createSession(user);
+  const cookie = `${cookieName()}=${session.token}`;
+  const page = await (await fetch(base + '/user/passkeys', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const response = await fetch(base + `/user/passkeys/${row.lastInsertRowid}/delete`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(response.status, 302);
+  assert.equal(Boolean(db.get('SELECT id FROM passkeys WHERE id = ?', row.lastInsertRowid)), false);
+  assert.equal(Boolean(db.get("SELECT id FROM audit_log WHERE action='passkey.delete' AND actor='demouser'")), true);
 });
