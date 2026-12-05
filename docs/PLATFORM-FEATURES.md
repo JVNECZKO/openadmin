@@ -78,15 +78,17 @@ reported as unsupported rather than simulated.
 
 - Per-zone TTL, MX entry, templates (JSON records, apply/merge or replace),
   duplicate/empty cleanup with dry-run and rebuild.
-- DNS cluster is deliberately not implemented yet; the page says so instead of
-  showing a fake cluster.
+- DNS cluster (`/admin/dns-cluster`) configures secondary transfer ACL/TSIG,
+  rsync/SSH zone sync, SOA health checks and a signed failover webhook; actual
+  registrar delegation is performed by `/admin/registrar` or an approved
+  controller. See `docs/DNS-CLUSTER.md`.
 
 ## Live transfer (`/admin/import-live`)
 
 - cPanel/DirectAdmin file transfer over SSH + rsync, single or batch (max 10),
   status/progress/log per job, sandbox simulation, encrypted credentials.
-- Current scope is files/webroots; databases should be migrated with the archive
-  importer. This limitation is stated in the UI.
+- Files/webroots and databases are covered by the archive/database importers;
+  the live transfer scope is stated in the UI.
 
 ## Update Center (`/admin/updates-center`)
 

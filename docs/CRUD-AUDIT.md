@@ -71,8 +71,9 @@ Legend: C create · R read/list/detail · U update · D delete/revoke.
 - SSL private keys are replaced through upload/renew, never edited in place.
 - Application-internal settings (WordPress/Nextcloud/Joomla/Drupal/PrestaShop/
   Moodle) are managed by the application itself; the panel owns install/delete.
-- DNS cluster is not implemented (explicitly deferred in the roadmap), so there is
-  no fake CRUD entry for it.
+- DNS cluster nodes/TSIG/failover are managed in `/admin/dns-cluster`; registrar
+  delegation in `/admin/registrar`. There is no fake CRUD entry in unrelated
+  tables.
 
 ## Remaining known gaps
 
