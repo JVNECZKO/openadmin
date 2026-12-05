@@ -81,7 +81,7 @@ export function statusJson() {
     product: setting('brand_name', 'OpenAdmin'),
     generated_at: nowIso(),
     services: statusSummary(),
-    maintenance: (() => { const state = maintenanceState(); return { active: state.enabled, until: state.until || null, message: state.enabled ? state.message : '' }; })(),
+    maintenance: (() => { const state = maintenanceState(); return { active: state.enabled, pending: state.pending, from: state.from || null, until: state.until || null, message: state.enabled ? state.message : (state.pending ? state.message : '') }; })(),
     incidents: listStatusIncidents({ limit: 5 }).map(({ id, title, body, severity, started_at, resolved_at, active, updates }) => ({ id, title, body, severity, started_at, resolved_at, active, updates: (updates || []).map(({ message, status, created_at }) => ({ message, status, created_at })) })),
     note: 'Sandbox checks only the panel; system services are unknown until OA_PROVIDER=linux.',
   };

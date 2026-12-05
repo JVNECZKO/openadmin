@@ -2971,3 +2971,24 @@ test('a scoped API key writes as its single tenant, not as the admin owner', asy
   const row = db.get('SELECT username FROM domains WHERE name = ?', domain);
   assert.equal(row.username, customer.username);
 });
+
+test('public status page announces a planned maintenance window without blocking', async () => {
+  const cookie = await loginAs('demoadmin');
+  const admin = await (await fetch(base + '/admin/maintenance', { headers: { Cookie: cookie } })).text();
+  const csrf = admin.match(/name="_csrf" value="([^"]+)"/)[1];
+  const from = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 16);
+  await fetch(base + '/admin/maintenance', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, enabled: '1', from, message: 'Planowane prace w przyszłości', allow_admin: '1' }).toString(),
+  });
+  const html = await (await fetch(base + '/status')).text();
+  assert.match(html, /Zaplanowane prace serwisowe/);
+  const json = await (await fetch(base + '/status.json')).json();
+  assert.equal(json.maintenance.pending, true);
+  assert.equal(json.maintenance.active, false);
+  assert.notEqual((await fetch(base + '/user')).status, 503);
+  await fetch(base + '/admin/maintenance/off', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+});
