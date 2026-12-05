@@ -11,7 +11,9 @@ status endpoints reachable.
 - Allowed: `/login` and `/login/*`, `/logout`, `/healthz`, `/status`,
   `/status.json`, `/manifest.webmanifest`, `/sw.js`, `/offline` and static
   assets.
-- Administrators bypass the block so they can turn it off.
+- When **Administratorzy zachowują dostęp** is checked, admins bypass the
+  block. Without it, admins are blocked too, except `/admin/maintenance/` where
+  they can turn the mode off.
 - A configured `from` schedules the start and `until` automatically expires the
   state; the page refreshes every two minutes and does not leak customer data.
 

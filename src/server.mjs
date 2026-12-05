@@ -198,7 +198,9 @@ export async function handle(req, res) {
     // Planned maintenance keeps the login, public status and health endpoints
     // reachable; administrators can sign in and turn it off.
     const maintenance = maintenanceState();
-    if (maintenance.enabled && !isAdminBypass(user)) {
+    const adminMaintenancePath = pathname === '/admin/maintenance' || pathname.startsWith('/admin/maintenance/');
+    const adminAllowed = user?.level === 'admin' && (maintenance.allow_admin || adminMaintenancePath);
+    if (maintenance.enabled && !adminAllowed) {
       const publicDuringMaintenance = pathname === '/login' || pathname.startsWith('/login/') || pathname === '/logout'
         || pathname === '/status' || pathname === '/status.json' || pathname === '/status.rss' || pathname === '/healthz'
         || pathname === '/manifest.webmanifest' || pathname === '/sw.js' || pathname === '/offline';

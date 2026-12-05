@@ -2932,3 +2932,19 @@ test('Web Push delivery signs and encrypts a subscription request', async () => 
   assert.equal(captured.init.body.length > 100, true);
   db.run('DELETE FROM push_subscriptions WHERE endpoint = ?', endpoint);
 });
+
+test('maintenance without admin bypass still allows only the maintenance page', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/maintenance', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  await fetch(base + '/admin/maintenance', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, enabled: '1', message: 'Bez bypassu' }).toString(),
+  });
+  assert.equal((await fetch(base + '/admin', { headers: { Cookie: cookie } })).status, 503);
+  assert.equal((await fetch(base + '/admin/maintenance', { headers: { Cookie: cookie } })).status, 200);
+  await fetch(base + '/admin/maintenance/off', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+});
