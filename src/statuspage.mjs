@@ -72,8 +72,26 @@ export function statusSummary() {
       uptime: uptimePercent(rows),
       samples: rows.length,
       avg_latency_ms: avg.length ? Math.round(avg.reduce((a, b) => a + b, 0) / avg.length) : null,
+      daily: statusDaily(service.id, { days: 30 }),
     };
   });
+}
+
+export function statusDaily(service, { days = 30 } = {}) {
+  ensureTable();
+  const since = new Date(Date.now() - (Math.max(1, Math.min(90, Number(days) || 30)) - 1) * 86400000).toISOString().slice(0, 10);
+  const rows = all(`SELECT substr(created_at,1,10) day, COUNT(*) samples,
+      SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) ok
+    FROM status_checks WHERE service = ? AND substr(created_at,1,10) >= ? GROUP BY day ORDER BY day`, service, since);
+  const byDay = new Map(rows.map((row) => [row.day, row]));
+  const out = [];
+  for (let i = Math.max(1, Math.min(90, Number(days) || 30)) - 1; i >= 0; i--) {
+    const day = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    const row = byDay.get(day);
+    const percent = row ? Math.round((Number(row.ok) / Number(row.samples)) * 1000) / 10 : null;
+    out.push({ day, samples: row ? Number(row.samples) : 0, uptime: percent, state: percent === null ? 'empty' : percent === 100 ? 'ok' : percent >= 95 ? 'warn' : 'down' });
+  }
+  return out;
 }
 
 export function statusJson() {

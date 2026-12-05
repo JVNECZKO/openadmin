@@ -22,7 +22,7 @@ function publicHtml() {
   const allOk = summary.every((service) => service.status === 'ok');
   const brand = setting('brand_name', 'OpenAdmin');
   const rows = summary.map((service) => h`<div class="status-row">
-    <div><strong>${service.label}</strong><span class="small muted">${service.description}</span></div>
+    <div><strong>${service.label}</strong><span class="small muted">${service.description}</span>${service.daily?.length ? `<div class="uptime-bars" role="img" aria-label="Uptime 30 dni: ${service.uptime === null ? 'brak danych' : `${service.uptime}%`}">${service.daily.map((day) => `<span class="uptime-bar is-${day.state}" title="${day.day}: ${day.uptime === null ? 'brak danych' : `${day.uptime}%`}"></span>`).join('')}</div>` : ''}</div>
     <div class="status-meta"><span class="badge ${service.status === 'ok' ? 'ok' : service.status === 'down' ? 'danger' : 'muted'}">${statusLabel(service.status)}</span>${service.uptime !== null ? h`<span class="small muted">${service.uptime}% / 30 dni</span>` : ''}${service.avg_latency_ms !== null ? h`<span class="small muted">${service.avg_latency_ms} ms</span>` : ''}</div>
   </div>`).join('');
   return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Status · ${e(brand)}</title><link rel="stylesheet" href="/assets/app.css?v=${VERSION}"><link rel="alternate" type="application/rss+xml" title="Status RSS" href="/status.rss"><meta http-equiv="refresh" content="120"></head><body class="login-body"><div class="login-wrap single"><div class="login-card" data-public-status>
