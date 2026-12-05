@@ -2911,3 +2911,24 @@ test('public status RSS feed is reachable and escapes incident content', async (
   assert.match(xml, /RSS &lt;test&gt;/);
   assert.doesNotMatch(xml, /RSS <test>/);
 });
+
+test('Web Push delivery signs and encrypts a subscription request', async () => {
+  const webpush = await import('../src/webpush.mjs');
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  const user = db.get("SELECT * FROM users WHERE username = 'demouser'");
+  const endpoint = 'https://push.example.test/subscription/1';
+  db.run('DELETE FROM push_subscriptions WHERE endpoint = ?', endpoint);
+  webpush.subscribePush(user.id, { endpoint, keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') } }, 'test-agent');
+  let captured = null;
+  const result = await webpush.sendPushToUser(user.id, { title: 'Test', body: 'Hello', url: '/user' }, {
+    fetchImpl: async (url, init) => { captured = { url, init }; return { ok: true, status: 201 }; },
+  });
+  assert.equal(result.sent, 1);
+  assert.equal(captured.url, endpoint);
+  assert.match(captured.init.headers.Authorization, /^vapid t=/);
+  assert.equal(captured.init.headers['Content-Encoding'], 'aes128gcm');
+  assert.equal(Buffer.isBuffer(captured.init.body), true);
+  assert.equal(captured.init.body.length > 100, true);
+  db.run('DELETE FROM push_subscriptions WHERE endpoint = ?', endpoint);
+});
