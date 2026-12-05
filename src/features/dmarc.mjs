@@ -8,6 +8,10 @@ import { parseDmarcReport, summarizeDmarc } from '../dmarc.mjs';
 
 const A = '/user/dmarc';
 
+export function capDmarcReports(userId, domain) {
+  run('DELETE FROM dmarc_reports WHERE user_id = ? AND domain = ? AND id NOT IN (SELECT id FROM dmarc_reports WHERE user_id = ? AND domain = ? ORDER BY id DESC LIMIT 500)', userId, domain, userId, domain);
+}
+
 export function register(router) {
   router.get(A, (ctx) => {
     const domains = visibleDomains(ctx.user).map((domain) => domain.name);
@@ -57,6 +61,7 @@ export function register(router) {
     if (report.domain && report.domain !== domain) return ctx.redirect(`${A}?flash=Raport%20dotyczy%20innej%20domeny&type=error`);
     run('INSERT INTO dmarc_reports(user_id,domain,report_id,org_name,date_begin,date_end,policy,records,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
       ctx.user.id, domain, report.report_id, report.org_name, report.date_begin, report.date_end, report.policy, JSON.stringify(report.records), nowIso());
+    capDmarcReports(ctx.user.id, domain);
     return ctx.redirect(`${A}?flash=${encodeURIComponent(`Raport ${report.org_name || ''} zapisany: ${report.records.length} rekordów`)}`);
   });
 }

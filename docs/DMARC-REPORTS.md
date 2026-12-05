@@ -35,3 +35,5 @@ The parser is intentionally small and dependency-free:
   supported.
 - The panel does not yet poll a mailbox for rua attachments.
 - This is aggregate reporting, not forensic (ruf) reporting.
+- Each account/domain keeps the latest 500 reports; older rows are pruned on
+  insert.

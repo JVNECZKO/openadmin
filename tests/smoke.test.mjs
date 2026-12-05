@@ -3029,3 +3029,11 @@ test('DR exercise register stays bounded at 500 rows', async () => {
   for (let i = 0; i < 505; i++) dr.recordDrExercise({ runId: 1000 + i, filename: `bounded-${i}.tar.gz`, ok: true, verified: true, entries: 1, actor: 'test' });
   assert.equal(db.get('SELECT COUNT(*) n FROM dr_exercises').n, 500);
 });
+
+test('DMARC history stays bounded per account and domain', async () => {
+  const user = db.get("SELECT * FROM users WHERE username='demouser'");
+  for (let i = 0; i < 505; i++) db.run('INSERT INTO dmarc_reports(user_id,domain,report_id,org_name,date_begin,date_end,policy,records,created_at) VALUES(?,?,?,?,?,?,?,?,?)', user.id, 'dmarc-bounded.example.com', `b${i}`, 'bound', '1', '2', 'none', '[]', db.nowIso());
+  const { capDmarcReports } = await import('../src/features/dmarc.mjs');
+  capDmarcReports(user.id, 'dmarc-bounded.example.com');
+  assert.equal(db.get("SELECT COUNT(*) n FROM dmarc_reports WHERE domain='dmarc-bounded.example.com'").n, 500);
+});
