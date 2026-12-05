@@ -125,7 +125,7 @@ async function verifyIdToken(idToken, { nonce, config, doc }) {
   if (!aud.includes(config.client_id)) throw new Error('Nieprawidłowy audience ID tokenu');
   if (Number(claims.exp) * 1000 <= Date.now()) throw new Error('ID token wygasł');
   if (claims.nonce !== nonce) throw new Error('Nieprawidłowy nonce ID tokenu');
-  if (claims.email_verified === false || claims.email_verified === 'false') throw new Error('E-mail w IdP nie jest zweryfikowany');
+  if (claims.email_verified !== true && claims.email_verified !== 'true') throw new Error('E-mail w IdP nie jest zweryfikowany');
   return claims;
 }
 

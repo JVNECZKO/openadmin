@@ -28,7 +28,7 @@ Admin → **SSO / OIDC** (`/admin/sso`) enables authorization-code login with PK
 - State is single-use and expires after 10 minutes.
 - PKCE S256 is always used.
 - Client secret and OIDC tokens are never logged by the panel.
-- `email_verified: false` is rejected.
+- `email_verified` must be `true`; missing/false is rejected.
 - The IdP must use HTTPS; redirect URI is explicit rather than derived from the
   Host header.
 

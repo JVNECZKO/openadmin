@@ -12,7 +12,8 @@ export function register(router) {
   router.get(A, (ctx) => {
     const domains = visibleDomains(ctx.user);
     const selected = String(ctx.query.domain || domains[0]?.name || '');
-    const status = ctx.query.checked === '1' ? (() => { try { return JSON.parse(setting(`domain_rdap:${ctx.user.id}`, '') || 'null'); } catch { return null; } })() : null;
+    const storedStatus = ctx.query.checked === '1' ? (() => { try { return JSON.parse(setting(`domain_rdap:${ctx.user.id}`, '') || 'null'); } catch { return null; } })() : null;
+    const status = storedStatus && (!storedStatus.domain || storedStatus.domain === selected) ? storedStatus : null;
     const body = h`
       ${alert('To centrum gotowości transferu. Panel sprawdza publiczny RDAP (statusy, blokady, rejestratora) i pokazuje checklistę. Kod EPP/auth-info pobierasz u obecnego rejestratora i przekazujesz nowemu — panel go nie przechowuje.', 'info')}
       ${card('Sprawdź domenę', h`<form method="post" action="${A}" class="row">
