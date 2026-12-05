@@ -176,6 +176,7 @@ export function registerAuthRoutes(router) {
   });
 
   router.get('/login/oidc/callback', async (ctx) => {
+    if (rateLimited('oidc', ctx.ip)) return ctx.redirect('/login?error=' + encodeURIComponent('Zbyt wiele prób logowania SSO — spróbuj później'));
     let result;
     try { result = await completeOidcLogin({ code: ctx.query.code, state: ctx.query.state }); }
     catch (error) { result = { ok: false, error: error.message }; }
