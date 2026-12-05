@@ -22,6 +22,7 @@ function ensureTable() {
     latency_ms INTEGER,
     created_at TEXT NOT NULL
   )`);
+  run('CREATE INDEX IF NOT EXISTS idx_status_checks_service_time ON status_checks(service, created_at)');
 }
 
 export function uptimePercent(rows) {
@@ -97,6 +98,7 @@ function ensureIncidentTable() {
     created_by TEXT,
     created_at TEXT NOT NULL
   )`);
+  run('CREATE INDEX IF NOT EXISTS idx_status_incidents_resolved ON status_incidents(resolved_at, id)');
 }
 
 export function createStatusIncident({ title, body = '', severity = 'minor', affected = [] } = {}, actor = 'admin') {

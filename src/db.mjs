@@ -1083,6 +1083,14 @@ export function getDb() {
       updateSession.run(hash, hash, nowIso(), row.rowid);
     }
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash) WHERE token_hash IS NOT NULL');
+    for (const statement of [
+      'CREATE INDEX IF NOT EXISTS idx_status_checks_service_time ON status_checks(service, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_dmarc_reports_user_domain ON dmarc_reports(user_id, domain, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_mail_auth_history_domain_time ON mail_auth_history(domain, checked_at)',
+      'CREATE INDEX IF NOT EXISTS idx_dr_exercises_time ON dr_exercises(created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_status_incidents_resolved ON status_incidents(resolved_at, id)',
+    ]) { try { db.exec(statement); } catch { /* table may not exist on older databases */ } }
     const keyCols = db.prepare('PRAGMA table_info(api_keys)').all();
     if (keyCols.length && !keyCols.some((c) => c.name === 'scope_users')) db.exec('ALTER TABLE api_keys ADD COLUMN scope_users TEXT NOT NULL DEFAULT \'[]\'');
     if (keyCols.length && !keyCols.some((c) => c.name === 'actions')) db.exec('ALTER TABLE api_keys ADD COLUMN actions TEXT NOT NULL DEFAULT \'[]\'');
