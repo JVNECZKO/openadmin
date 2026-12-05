@@ -108,12 +108,12 @@ function derToJose(signature) {
   return Buffer.concat([r, s]);
 }
 
-async function verifyIdToken(idToken, { nonce, config, doc }) {
+export async function verifyIdToken(idToken, { nonce, config, doc, fetchImpl = safeFetch } = {}) {
   const parts = String(idToken || '').split('.');
   if (parts.length !== 3) throw new Error('Nieprawidłowy ID token');
   const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
   if (!['RS256', 'ES256'].includes(header.alg)) throw new Error('Nieobsługiwany algorytm ID tokenu');
-  const jwks = await safeFetch(doc.jwks_uri, { timeoutMs: 10000, maxBytes: 1024 * 1024 }).then(json);
+  const jwks = await fetchImpl(doc.jwks_uri, { timeoutMs: 10000, maxBytes: 1024 * 1024 }).then(json);
   const jwk = (jwks.keys || []).find((key) => key.kid === header.kid) || (jwks.keys || []).find((key) => key.kty === 'RSA');
   if (!jwk) throw new Error('Brak klucza JWKS dla tokenu');
   const publicKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });

@@ -34,6 +34,9 @@ The first matching group updates `team_role` and its permission list on each
 successful SSO login. Unknown groups leave the current role unchanged. Normal
 reseller owners, admins and customers are never promoted by this map.
 
+The ID-token verifier has a direct test with a locally generated RSA key, JWKS
+stub, nonce, audience and `email_verified` claims.
+
 ## Security properties
 
 - State is single-use and expires after 10 minutes.
