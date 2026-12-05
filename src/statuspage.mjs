@@ -148,6 +148,7 @@ export function addStatusIncidentUpdate(id, { message = '', status = 'update' } 
   const normalized = ['update', 'monitoring', 'identified', 'resolved'].includes(status) ? status : 'update';
   run('INSERT INTO status_incident_updates(incident_id,message,status,created_at) VALUES(?,?,?,?)', row.id, text, normalized, nowIso());
   if (normalized === 'resolved') run('UPDATE status_incidents SET resolved_at = ? WHERE id = ? AND resolved_at IS NULL', nowIso(), row.id);
+  run('DELETE FROM status_incident_updates WHERE incident_id = ? AND id NOT IN (SELECT id FROM status_incident_updates WHERE incident_id = ? ORDER BY id DESC LIMIT 50)', row.id, row.id);
   return { ok: true, status: normalized };
 }
 

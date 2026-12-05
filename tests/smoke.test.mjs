@@ -3043,3 +3043,10 @@ test('status incidents stay bounded at 500 rows', async () => {
   for (let i = 0; i < 505; i++) createStatusIncident({ title: `incident-${i}`, severity: 'minor' }, 'test');
   assert.equal(db.get('SELECT COUNT(*) n FROM status_incidents').n, 500);
 });
+
+test('incident updates stay bounded per incident', async () => {
+  const { createStatusIncident, addStatusIncidentUpdate } = await import('../src/statuspage.mjs');
+  const incident = createStatusIncident({ title: 'update-cap', severity: 'minor' }, 'test');
+  for (let i = 0; i < 55; i++) addStatusIncidentUpdate(incident.id, { message: `update-${i}`, status: 'monitoring' }, 'test');
+  assert.equal(db.get('SELECT COUNT(*) n FROM status_incident_updates WHERE incident_id = ?', incident.id).n, 50);
+});

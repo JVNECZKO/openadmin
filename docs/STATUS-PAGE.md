@@ -40,8 +40,8 @@ the admin table. Admins can append updates (`monitoring`, `identified`,
 
 ## Retention
 
-Incidents keep the latest 500 rows; older rows are pruned when a new incident
-is published. `status_checks` samples older than 120 days are pruned by the
+Incidents keep the latest 500 rows and each incident keeps its latest 50
+updates; older rows are pruned on write. `status_checks` samples older than 120 days are pruned by the
 check job.
 
 ## Operations
