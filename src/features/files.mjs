@@ -660,7 +660,7 @@ export function register(router) {
     if (action === 'download') {
       ctx.res.writeHead(200, {
         'Content-Type': 'application/gzip',
-        'Content-Disposition': `attachment; filename="${path.basename(dir) || 'pliki'}-wybrane.tar.gz"`,
+        'Content-Disposition': `attachment; filename="${String(path.basename(dir) || 'pliki').replace(/[\r\n"\\/]/g, '_').replace(/[^\x20-\x7e]/g, '_')}-wybrane.tar.gz"`,
       });
       const tar = spawn('tar', ['-czf', '-', '-C', dir, '--', ...safeNames]);
       tar.stdout.pipe(ctx.res);
