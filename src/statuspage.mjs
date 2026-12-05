@@ -79,6 +79,51 @@ export function statusJson() {
     product: setting('brand_name', 'OpenAdmin'),
     generated_at: nowIso(),
     services: statusSummary(),
+    incidents: listStatusIncidents({ limit: 5 }),
     note: 'Sandbox checks only the panel; system services are unknown until OA_PROVIDER=linux.',
   };
+}
+
+
+function ensureIncidentTable() {
+  run(`CREATE TABLE IF NOT EXISTS status_incidents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT,
+    severity TEXT NOT NULL DEFAULT 'minor',
+    affected TEXT NOT NULL DEFAULT '[]',
+    started_at TEXT NOT NULL,
+    resolved_at TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL
+  )`);
+}
+
+export function createStatusIncident({ title, body = '', severity = 'minor', affected = [] } = {}, actor = 'admin') {
+  ensureIncidentTable();
+  const cleanTitle = String(title || '').trim().slice(0, 160);
+  if (!cleanTitle) return { ok: false, error: 'Tytuł incydentu jest wymagany' };
+  const level = ['minor', 'major', 'critical'].includes(severity) ? severity : 'minor';
+  const services = Array.isArray(affected) ? affected.filter((item) => SERVICES.some((service) => service.id === item)).slice(0, 5) : [];
+  const r = run('INSERT INTO status_incidents(title,body,severity,affected,started_at,created_by,created_at) VALUES(?,?,?,?,?,?,?)',
+    cleanTitle, String(body || '').slice(0, 2000), level, JSON.stringify(services), nowIso(), String(actor || 'admin'), nowIso());
+  return { ok: true, id: Number(r.lastInsertRowid) };
+}
+
+export function resolveStatusIncident(id, actor = 'admin') {
+  ensureIncidentTable();
+  const row = get('SELECT * FROM status_incidents WHERE id = ?', Number(id));
+  if (!row) return { ok: false, error: 'Nie znaleziono incydentu' };
+  if (!row.resolved_at) run('UPDATE status_incidents SET resolved_at = ? WHERE id = ?', nowIso(), row.id);
+  return { ok: true };
+}
+
+export function listStatusIncidents({ includeResolved = true, limit = 20 } = {}) {
+  ensureIncidentTable();
+  const where = includeResolved ? '1=1' : 'resolved_at IS NULL';
+  return all(`SELECT * FROM status_incidents WHERE ${where} ORDER BY id DESC LIMIT ?`, Math.max(1, Math.min(100, Number(limit) || 20))).map((row) => ({
+    ...row,
+    affected: (() => { try { return JSON.parse(row.affected || '[]'); } catch { return []; } })(),
+    active: !row.resolved_at,
+  }));
 }

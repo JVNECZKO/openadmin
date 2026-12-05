@@ -3,7 +3,7 @@ import { html as h, e, formatDate } from '../util.mjs';
 import { setting } from '../db.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, badge, alert, kvList } from '../ui/components.mjs';
-import { statusSummary, statusJson, runStatusCheck } from '../statuspage.mjs';
+import { statusSummary, statusJson, runStatusCheck, listStatusIncidents, createStatusIncident, resolveStatusIncident } from '../statuspage.mjs';
 import { VERSION } from '../config.mjs';
 
 const A = '/admin/status';
@@ -14,6 +14,7 @@ function statusLabel(status) {
 
 function publicHtml() {
   const summary = statusSummary();
+  const incidents = listStatusIncidents({ limit: 5 });
   const anyDown = summary.some((service) => service.status === 'down');
   const allOk = summary.every((service) => service.status === 'ok');
   const brand = setting('brand_name', 'OpenAdmin');
@@ -26,6 +27,7 @@ function publicHtml() {
     <h1>${anyDown ? 'Częściowa awaria' : allOk ? 'Wszystkie usługi działają' : 'Stan usług'}</h1>
     <p class="small muted">Ostatnia aktualizacja: ${e(new Date().toISOString().slice(0, 16).replace('T', ' '))} UTC. Strona odświeża się co 2 minuty.</p>
     <div class="status-list">${rows}</div>
+    ${incidents.length ? `<h2>Incydenty</h2><div class="status-list">${incidents.map((incident) => `<div class="status-row"><div><strong>${e(incident.title)}</strong><span class="small muted">${e(incident.body || '')}</span></div><div class="status-meta"><span class="badge ${incident.active ? 'danger' : 'ok'}">${incident.active ? e(incident.severity) : 'rozwiązany'}</span><span class="small muted">${e(incident.started_at.slice(0, 16).replace('T', ' '))}</span></div></div>`).join('')}</div>` : ''}
     <p class="small muted mt-18">Status pokazuje tylko dostępność usług, bez danych klientów. <a class="link" href="/status.json">JSON</a></p>
   </div></div></body></html>`;
 }
@@ -59,9 +61,30 @@ export function register(router) {
       }), { padded: false })}
       ${card('Kontrola', h`<form method="post" action="${A}/check" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button class="btn btn-primary" type="submit">Sprawdź teraz</button></form>
         <p class="small muted mt-12">Job <code>status.check</code> wykonuje kontrolę co 5 minut. W sandboxie sprawdzany jest panel; usługi systemowe wymagają <code>OA_PROVIDER=linux</code>.</p>`, { sub: `publiczny status: <a class="link" href="/status" target="_blank" rel="noopener">/status</a>` })}
+      ${card('Incydenty publiczne', h`<form method="post" action="${A}/incidents" class="oa-form">
+        <input type="hidden" name="_csrf" value="${ctx.csrf}">
+        <div class="form-grid">
+          <div class="field"><label class="field-label" for="inc-title">Tytuł</label><input id="inc-title" name="title" required maxlength="160"></div>
+          <div class="field"><label class="field-label" for="inc-sev">Poziom</label><select id="inc-sev" name="severity"><option value="minor">minor</option><option value="major">major</option><option value="critical">critical</option></select></div>
+        </div>
+        <div class="field"><label class="field-label" for="inc-body">Opis</label><textarea id="inc-body" name="body" rows="2" maxlength="2000"></textarea></div>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Opublikuj incydent</button></div>
+      </form>
+      ${listStatusIncidents({ limit: 10 }).length ? table({ columns: [{ label: 'Tytuł', key: 'title' }, { label: 'Poziom', render: (row) => badge(row.severity, row.severity === 'critical' ? 'danger' : row.severity === 'major' ? 'warn' : 'muted') }, { label: 'Stan', render: (row) => badge(row.active ? 'aktywny' : 'rozwiązany', row.active ? 'danger' : 'ok') }, { label: 'Start', render: (row) => formatDate(row.started_at, { time: true }) }], rows: listStatusIncidents({ limit: 10 }), actions: [{ label: 'Rozwiąż', form: (row) => `${A}/incidents/${row.id}/resolve`, icon: 'check' }], empty: 'Brak incydentów.' }) : '<p class="small muted">Brak incydentów.</p>'}
+      `, { sub: 'Publiczne, bez danych klientów' })}
       ${card('Publiczne endpointy', kvList([['HTML', h`<a class="link" href="/status" target="_blank" rel="noopener">/status</a>`], ['JSON', h`<a class="link" href="/status.json" target="_blank" rel="noopener">/status.json</a>`], ['Cache', '60 s'], ['Zakres', '30 dni, maks. 500 próbek na usługę']]))}
     `;
     return page(ctx, { title: 'Status publiczny', subtitle: 'Dostępność usług i uptime', body, wide: true });
+  });
+
+  router.post(`${A}/incidents`, (ctx) => {
+    const result = createStatusIncident(ctx.body, ctx.user.username);
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(result.ok ? 'Incydent opublikowany' : result.error)}${result.ok ? '' : '&type=error'}`);
+  });
+
+  router.post(`${A}/incidents/:id/resolve`, (ctx) => {
+    const result = resolveStatusIncident(ctx.params.id, ctx.user.username);
+    return ctx.redirect(`${A}?flash=${encodeURIComponent(result.ok ? 'Incydent rozwiązany' : result.error)}${result.ok ? '' : '&type=error'}`);
   });
 
   router.post(`${A}/check`, async (ctx) => {

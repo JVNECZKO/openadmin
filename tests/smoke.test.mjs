@@ -2834,3 +2834,26 @@ test('API action scopes do not let DNS-only keys read domain endpoints', async (
   const dns = await fetch(base + '/api/v1/dns/example.com', { headers: { 'X-API-Key': secret } });
   assert.notEqual(dns.status, 401);
 });
+
+test('public status page publishes and resolves incidents', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/status', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const created = await fetch(base + '/admin/status/incidents', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, title: 'Testowa przerwa DNS', body: 'Trwa naprawa', severity: 'major' }).toString(),
+  });
+  assert.equal(created.status, 302);
+  const html = await (await fetch(base + '/status')).text();
+  assert.match(html, /Testowa przerwa DNS/);
+  assert.match(html, /Trwa naprawa/);
+  const json = await (await fetch(base + '/status.json')).json();
+  assert.equal(json.incidents.some((incident) => incident.title === 'Testowa przerwa DNS'), true);
+  const row = db.get("SELECT id FROM status_incidents WHERE title = 'Testowa przerwa DNS'");
+  const resolved = await fetch(base + `/admin/status/incidents/${row.id}/resolve`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(resolved.status, 302);
+  assert.equal(db.get('SELECT resolved_at FROM status_incidents WHERE id = ?', row.id).resolved_at !== null, true);
+});

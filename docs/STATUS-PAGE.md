@@ -22,6 +22,13 @@ The page shows the latest observation, average latency and 30-day uptime
 (percentage of known `ok` samples). Unknown observations are excluded from the
 percentage. Samples older than 120 days are pruned.
 
+## Incidents
+
+Admin → **Status publiczny** can publish an incident with title, description and
+severity (minor/major/critical). Active incidents appear on `/status` and in
+`/status.json`; resolving removes them from the active list but keeps history in
+the admin table. Incidents never include customer data.
+
 ## Operations
 
 Admin → **Status publiczny** (`/admin/status`) shows the table and a **Sprawdź
