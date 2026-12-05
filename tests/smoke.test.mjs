@@ -2858,3 +2858,17 @@ test('public status page publishes and resolves incidents', async () => {
   assert.equal(resolved.status, 302);
   assert.equal(db.get('SELECT resolved_at FROM status_incidents WHERE id = ?', row.id).resolved_at !== null, true);
 });
+
+test('DNS cluster rejects traversal in remote zone directory', async () => {
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/dns-cluster', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const before = db.get("SELECT COUNT(*) n FROM dns_cluster_nodes").n;
+  const response = await fetch(base + '/admin/dns-cluster/nodes', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, name: 'evil', host: '203.0.113.99', ssh_user: 'root', remote_dir: '/var/named/../../etc' }).toString(),
+  });
+  assert.equal(response.status, 302);
+  assert.match(response.headers.get('location') || '', /type=error/);
+  assert.equal(db.get("SELECT COUNT(*) n FROM dns_cluster_nodes").n, before);
+});

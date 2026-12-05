@@ -10,6 +10,12 @@ const HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$|^(?:\d{1,3}
 const USER = /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/;
 const SAFE_DIR = /^\/[A-Za-z0-9._/-]{1,200}$/;
 
+function safeAbsolutePath(value) {
+  const pathValue = String(value || '');
+  if (!pathValue.startsWith('/') || !/^\/[A-Za-z0-9._/-]+$/.test(pathValue)) return false;
+  return !pathValue.split('/').some((segment) => segment === '..');
+}
+
 export function tsigState() {
   try {
     const raw = JSON.parse(setting('dns_tsig', '') || 'null') || {};
@@ -45,8 +51,8 @@ export function saveNode(input = {}, actor = 'admin') {
   if (!name) return { ok: false, error: 'Nazwa jest wymagana' };
   if (!HOST.test(host)) return { ok: false, error: 'Nieprawidłowy host/IP węzła' };
   if (!USER.test(sshUser)) return { ok: false, error: 'Nieprawidłowy użytkownik SSH' };
-  if (keyPath && (!path.isAbsolute(keyPath) || !/^\/[A-Za-z0-9._/-]+$/.test(keyPath) || !fs.existsSync(keyPath))) return { ok: false, error: 'Klucz SSH musi być istniejącą ścieżką bezwzględną bez spacji' };
-  if (!SAFE_DIR.test(remoteDir)) return { ok: false, error: 'Nieprawidłowy katalog zdalny' };
+  if (keyPath && (!safeAbsolutePath(keyPath) || !fs.existsSync(keyPath))) return { ok: false, error: 'Klucz SSH musi być istniejącą ścieżką bezwzględną bez spacji i ..' };
+  if (!SAFE_DIR.test(remoteDir) || !safeAbsolutePath(remoteDir)) return { ok: false, error: 'Nieprawidłowy katalog zdalny (bez ..)' };
   let result;
   if (input.id) {
     result = run('UPDATE dns_cluster_nodes SET name=?,host=?,ssh_user=?,key_path=?,remote_dir=?,enabled=? WHERE id=?',

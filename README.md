@@ -386,7 +386,7 @@ dependencies; the test suite is plain <code>node --test</code>.
 
     node --test tests/*.test.mjs
 
-The suite is **419/419 passing** locally and on the Debian container (Node 22,
+The suite is **420/420 passing** locally and on the Debian container (Node 22,
 no npm dependencies).
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
