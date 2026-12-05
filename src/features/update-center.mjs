@@ -13,6 +13,7 @@ import {
   buildInfo,
   diagnosticsText,
   updateChannel,
+  updateWatchdogState,
 } from '../updates.mjs';
 import { cancelJob, retryJob, resumeJob, jobView } from '../backups.mjs';
 
@@ -189,10 +190,15 @@ export function register(router) {
     const info = updateInfo();
     const flash = flashFrom(ctx);
     const windowState = updateWindowState(getUpdateWindow());
+    const watchdog = updateWatchdogState();
     const body = h`
       ${tabs([{ key: 'panel', label: 'Panel' }, { key: 'os', label: 'Pakiety OS' }], tab, { base: A })}
       ${flash ? alert(flash.message, flash.type) : ''}
       ${windowCard(ctx, windowState)}
+      ${watchdog ? card('Okno rollbacku po aktualizacji', h`
+        ${watchdog.rolledBackAt ? alert(`Pliki wycofane ${watchdog.rolledBackAt}${watchdog.errors.length ? `: ${watchdog.errors.join('; ')}` : ''}. W razie potrzeby zrestartuj usługę.`, watchdog.rollbackOk ? 'warn' : 'danger') : alert(`Poprzednie pliki są zachowane do ${watchdog.expiresAt || '—'}; watchdog sprawdza /healthz co 5 minut.`, 'info')}
+        ${kvList([['Nowa wersja', watchdog.version || '—'], ['Commit', watchdog.committedAt || '—'], ['Koniec okna', watchdog.expiresAt || '—'], ['Rollback', watchdog.rolledBackAt || 'gotowy']])}
+      `, { sub: 'automatyczne przywrócenie po failed health' }) : ''}
       ${tab === 'panel' ? h`
         ${info.pending?.length ? alert(`Aktualizacja oczekuje na finalizację po restarcie: ${info.pending.map((entry) => `job #${entry.jobId} (${entry.phase})`).join(', ')}.`, 'warn') : ''}
         ${buildCard(info)}
@@ -236,6 +242,7 @@ export function register(router) {
   router.post(`${A}/check`, async (ctx) => {
     const r = await checkPanel();
     const windowState = updateWindowState(getUpdateWindow());
+    const watchdog = updateWatchdogState();
     if (!r.ok) return ctx.redirect(`${A}?flash=${encodeURIComponent(r.error)}&type=error`);
     const body = h`
       ${card('Wynik sprawdzania', h`${kvList([
@@ -261,6 +268,7 @@ export function register(router) {
 
   router.post(`${A}/panel/apply`, async (ctx) => {
     const windowState = updateWindowState(getUpdateWindow());
+    const watchdog = updateWatchdogState();
     if (windowState.enabled && !windowState.open && String(ctx.body.force || '') !== '1') {
       return ctx.redirect(`${A}?flash=${encodeURIComponent(windowState.label)}&type=error`);
     }

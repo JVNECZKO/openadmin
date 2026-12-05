@@ -1042,6 +1042,21 @@ async function panelUpdateHandler(ctx) {
 }
 
 
+export function updateWatchdogState() {
+  let state = null;
+  try { state = JSON.parse(setting('update_watchdog', '') || 'null'); } catch { state = null; }
+  if (!state) return null;
+  const committed = new Date(state.committedAt || 0).getTime();
+  return {
+    version: state.version || '',
+    committedAt: state.committedAt || null,
+    expiresAt: Number.isFinite(committed) ? new Date(committed + 3600000).toISOString() : null,
+    rolledBackAt: state.rolledBackAt || null,
+    rollbackOk: state.rollbackOk !== false,
+    errors: Array.isArray(state.rollbackErrors) ? state.rollbackErrors : [],
+  };
+}
+
 export function watchdogDecision(state, { healthOk = false, now = Date.now(), graceMs = 3600000 } = {}) {
   if (!state?.oldRoot || !Array.isArray(state.swapped) || !state.swapped.length) return { action: 'clear', reason: 'no rollback files' };
   if (state.rolledBackAt) return { action: 'none', reason: 'already rolled back' };
