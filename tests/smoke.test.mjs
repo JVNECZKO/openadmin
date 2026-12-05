@@ -2653,6 +2653,7 @@ test('public status page and JSON are available without login', async () => {
   assert.match(html, /<div class="uptime-bars"/);
   assert.doesNotMatch(html, /&lt;div class=&quot;uptime-bars/);
   assert.match(html, /Panel i API/);
+  assert.match(html, /Działa/);
   assert.doesNotMatch(html, /demouser|example\.com/);
   const json = await (await fetch(base + '/status.json')).json();
   assert.equal(Array.isArray(json.services), true);

@@ -13,8 +13,9 @@ names, domains, logs or internal addresses.
 - **Poczta** — TCP 25 or 993.
 - **Bazy danych** — TCP 3306.
 
-In sandbox mode only the panel is known; system services stay `unknown` rather
-than falsely red. On Linux the scheduler job `status.check` runs every five
+On a fresh installation the panel service reports `ok` (the page is answering)
+while system services stay `unknown` until the first check. In sandbox mode only
+the panel is known. On Linux the scheduler job `status.check` runs every five
 minutes and records one row per service in `status_checks`.
 
 ## Maintenance window
