@@ -2859,6 +2859,8 @@ test('public status page publishes and resolves incidents', async () => {
   assert.match(html, /Testowa przerwa DNS/);
   assert.match(html, /Trwa naprawa/);
   assert.match(html, /Dotyczy: DNS/);
+  const statusJson = await (await fetch(base + '/status.json')).json();
+  assert.deepEqual(statusJson.incidents[0].affected, ['dns']);
   const json = await (await fetch(base + '/status.json')).json();
   assert.equal(json.incidents.some((incident) => incident.title === 'Testowa przerwa DNS'), true);
   assert.equal(json.incidents.some((incident) => Object.hasOwn(incident, 'created_by')), false);
