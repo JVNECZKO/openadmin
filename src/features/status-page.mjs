@@ -1,4 +1,5 @@
 // Public status page plus admin status controls.
+import crypto from 'node:crypto';
 import { html as h, e, formatDate } from '../util.mjs';
 import { setting } from '../db.mjs';
 import { maintenanceState } from '../maintenance.mjs';
@@ -36,12 +37,20 @@ function publicHtml() {
   </div></div></body></html>`;
 }
 
-export function register(router) {
-  router.get('/status', (ctx) => {
-    ctx.res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60' });
-    ctx.res.end(publicHtml());
+function sendPublic(ctx, type, body) {
+  const etag = `"${crypto.createHash('sha256').update(body).digest('hex').slice(0, 24)}"`;
+  if (String(ctx.req.headers['if-none-match'] || '') === etag) {
+    ctx.res.writeHead(304, { ETag: etag, 'Cache-Control': 'public, max-age=60' });
+    ctx.res.end();
     return { handled: true };
-  });
+  }
+  ctx.res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=60', ETag: etag });
+  ctx.res.end(body);
+  return { handled: true };
+}
+
+export function register(router) {
+  router.get('/status', (ctx) => sendPublic(ctx, 'text/html; charset=utf-8', publicHtml()));
   router.get('/status.rss', (ctx) => {
     const incidents = listStatusIncidents({ limit: 20 });
     const esc = (value) => String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -51,16 +60,10 @@ export function register(router) {
       return entries.map((entry) => `    <item><title>${esc(entry.title)}</title><description>${esc(entry.body)}</description><pubDate>${new Date(entry.at).toUTCString()}</pubDate><guid isPermaLink="false">${esc(entry.guid)}</guid></item>`);
     }).join('\n');
     const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${esc(setting('brand_name', 'OpenAdmin'))} status</title><link>/status</link><description>Incydenty i aktualizacje usług</description>${items}</channel></rss>`;
-    ctx.res.writeHead(200, { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=60' });
-    ctx.res.end(xml);
-    return { handled: true };
+    return sendPublic(ctx, 'application/rss+xml; charset=utf-8', xml);
   });
 
-  router.get('/status.json', (ctx) => {
-    ctx.res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' });
-    ctx.res.end(JSON.stringify(statusJson()));
-    return { handled: true };
-  });
+  router.get('/status.json', (ctx) => sendPublic(ctx, 'application/json; charset=utf-8', JSON.stringify(statusJson())));
 
   router.get(A, (ctx) => {
     const summary = statusSummary();

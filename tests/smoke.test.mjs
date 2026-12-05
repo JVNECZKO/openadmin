@@ -3003,3 +3003,12 @@ test('public status page announces a planned maintenance window without blocking
     body: new URLSearchParams({ _csrf: csrf }).toString(),
   });
 });
+
+test('public status supports conditional requests with ETag', async () => {
+  const first = await fetch(base + '/status.rss');
+  const etag = first.headers.get('etag');
+  assert.ok(etag);
+  const second = await fetch(base + '/status.rss', { headers: { 'If-None-Match': etag } });
+  assert.equal(second.status, 304);
+  assert.equal((await second.text()).length, 0);
+});
