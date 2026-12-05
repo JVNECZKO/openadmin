@@ -3,6 +3,42 @@
 All notable changes to OpenAdmin are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased — 1.2.0 candidate
+
+A large feature branch; version stays 1.1.0 until the release is tagged.
+
+### Mobile and accessibility
+- PWA shell, install manifest, offline page and Web Push/VAPID.
+- Per-event push preferences and a push test.
+- Static site audit with performance proxies and accessibility heuristics.
+- Visual-regression PNG diff for QA screenshots.
+
+### Operations and resilience
+- DNS cluster transfer policy, TSIG, secondary BIND config, rsync sync and SOA health alerts.
+- Signed failover webhook and Porkbun/GoDaddy registrar delegation.
+- Update health watchdog with a one-hour rollback window and visible rollback status.
+- Maintenance mode with scheduled start/end and admin bypass.
+- Public status page with 30-day uptime and public incidents.
+- DR exercise register and 90-day reminder.
+- Per-account disk/bandwidth/mailbox alerts; core-service transition alerts.
+
+### Migration and customer experience
+- IMAP migration with mapping preview, SSRF checks and `--passfile1`.
+- Whole-hosting migration checklist and domain transfer/RDAP readiness.
+- Reseller white-label panel and white-label login.
+- Customer timeline scoped to a reseller's account.
+- DMARC aggregate XML/gzip parser with recommendations and history.
+
+### Security and billing
+- Scoped API keys by customer and action area.
+- OIDC SSO with PKCE, JWKS verification and team-role mapping.
+- PayPal Orders and bank CSV reconciliation.
+- Encrypted backup uploads (AES-256-GCM).
+- Audit retention and batch replay.
+
+### See also
+- `docs/RELEASE-1.2.0.md` for the release checklist.
+
 ## 1.1.0 — 2026-11-20
 
 UX and accessibility release. No breaking API or data migration; existing
