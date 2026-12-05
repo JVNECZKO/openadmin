@@ -176,6 +176,7 @@ export function register(router) {
       try { fs.rmSync(paths.dir, { recursive: true, force: true }); } catch { /* ignore */ }
       run('UPDATE domains SET ssl = 0 WHERE name = ?', c.domain);
       apply({ web: true });
+      audit(ctx.user.username, ctx.user.level, 'ssl.delete', c.domain, ctx.ip);
     }
     return ctx.redirect('/user/ssl?domain=' + encodeURIComponent(c?.domain || '') + '&flash=Certificate%20deleted');
   });
