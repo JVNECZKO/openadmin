@@ -3143,3 +3143,10 @@ test('passkey delete is scoped to the signed-in account', async () => {
   assert.equal(response.status, 302);
   assert.equal(Boolean(db.get('SELECT id FROM passkeys WHERE id = ?', row.lastInsertRowid)), true);
 });
+
+test('DR CSV neutralizes spreadsheet formulas', async () => {
+  const { drCsv } = await import('../src/drregister.mjs');
+  const csv = drCsv([{ id: 1, run_id: 2, filename: '=HYPERLINK("http://evil")', ok: 1, verified: 1, entries: 1, error: '', actor: '+cmd', created_at: '2026-01-01' }]);
+  assert.match(csv, /"'=HYPERLINK/);
+  assert.match(csv, /"'\+cmd/);
+});

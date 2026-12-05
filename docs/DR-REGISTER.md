@@ -18,7 +18,8 @@ readiness link. Repeats are deduplicated for 24 hours.
 ## Export
 
 The readiness card links to `/admin/backup-center/dr.csv` (latest 100 exercises)
-for an audit package. The export is `text/csv` and never cached.
+for an audit package. The export is `text/csv` and never cached; cells starting with `=`, `+`, `-` or
+`@` are prefixed with an apostrophe to prevent spreadsheet formula injection.
 
 ## Why it matters
 
