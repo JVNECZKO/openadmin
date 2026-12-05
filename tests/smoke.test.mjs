@@ -3083,3 +3083,17 @@ test('manual DNS changes create a rollback snapshot', async () => {
   const snapshots = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'dns_zone_snapshots:example.com'").value);
   assert.equal(snapshots.some((entry) => entry.source === 'dns.create'), true);
 });
+
+test('pointer delete is scoped to the owner', async () => {
+  const adminDomain = db.get("SELECT * FROM domains WHERE name = 'demo.openadmin.local'");
+  const pointer = db.run("INSERT INTO dns_records(domain_id,name,type,value,ttl) VALUES(?,?,?,?,?)", adminDomain.id, 'pointer-evil.example.test', 'POINTER', 'evil.example.test', 3600);
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + '/user/pointers', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const response = await fetch(base + `/user/pointers/${pointer.lastInsertRowid}/delete`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(response.status, 302);
+  assert.equal(db.get('SELECT id FROM dns_records WHERE id = ?', pointer.lastInsertRowid).id, pointer.lastInsertRowid);
+});

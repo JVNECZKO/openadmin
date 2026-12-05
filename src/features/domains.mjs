@@ -697,7 +697,10 @@ export function registerDomainsPost(router) {
     const alias = String(ctx.body.alias || '').trim().toLowerCase();
     if (!isDomain(alias)) return ctx.redirect('/user/pointers?flash=Invalid%20pointer%20domain&type=error');
     if (get('SELECT id FROM domains WHERE name = ?', alias)) return ctx.redirect('/user/pointers?flash=That%20domain%20already%20exists&type=error');
+    snapshotZone(d.name, { actor: ctx.user.username, source: 'pointer.create' });
     run('INSERT INTO dns_records(domain_id, name, type, value, ttl) VALUES(?,?,?,?,?)', d.id, `pointer-${alias}`, 'POINTER', alias, 3600);
+    rebuildZone(d.name);
+    apply({ dns: true });
     audit(ctx.user.username, ctx.user.level, 'pointer.create', alias, ctx.ip);
     return ctx.redirect('/user/pointers?flash=' + encodeURIComponent(`Pointer ${alias} → ${d.name} created`));
   });
@@ -708,6 +711,7 @@ export function registerDomainsPost(router) {
     if (!d) return ctx.redirect('/user/pointers?flash=Not%20found&type=error');
     const alias = String(ctx.body.alias || '').trim().toLowerCase();
     if (!isDomain(alias) || get('SELECT id FROM domains WHERE name = ?', alias)) return ctx.redirect('/user/pointers?flash=Invalid%20or%20existing%20domain&type=error');
+    snapshotZone(d.name, { actor: ctx.user.username, source: 'pointer.update' });
     run('UPDATE dns_records SET name=?, value=? WHERE id=?', `pointer-${alias}`, alias, p.id);
     rebuildZone(d.name); apply({ dns: true });
     audit(ctx.user.username, ctx.user.level, 'pointer.update', alias, ctx.ip);
@@ -715,7 +719,14 @@ export function registerDomainsPost(router) {
   });
 
   router.post('/user/pointers/:id/delete', (ctx) => {
-    run("DELETE FROM dns_records WHERE id = ? AND type = 'POINTER'", Number(ctx.params.id));
+    const p = get("SELECT * FROM dns_records WHERE id = ? AND type = 'POINTER'", Number(ctx.params.id));
+    const d = p ? domainFor(ctx.user, p.domain_id) : null;
+    if (!d) return ctx.redirect('/user/pointers?flash=Not%20found&type=error');
+    snapshotZone(d.name, { actor: ctx.user.username, source: 'pointer.delete' });
+    run("DELETE FROM dns_records WHERE id = ? AND type = 'POINTER'", p.id);
+    rebuildZone(d.name);
+    apply({ dns: true });
+    audit(ctx.user.username, ctx.user.level, 'pointer.delete', p.value, ctx.ip);
     return ctx.redirect('/user/pointers?flash=Pointer%20removed');
   });
 }
