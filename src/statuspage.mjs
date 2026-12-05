@@ -79,7 +79,7 @@ export function statusJson() {
     product: setting('brand_name', 'OpenAdmin'),
     generated_at: nowIso(),
     services: statusSummary(),
-    incidents: listStatusIncidents({ limit: 5 }),
+    incidents: listStatusIncidents({ limit: 5 }).map(({ id, title, body, severity, started_at, resolved_at, active }) => ({ id, title, body, severity, started_at, resolved_at, active })),
     note: 'Sandbox checks only the panel; system services are unknown until OA_PROVIDER=linux.',
   };
 }

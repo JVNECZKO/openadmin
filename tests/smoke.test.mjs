@@ -2849,6 +2849,7 @@ test('public status page publishes and resolves incidents', async () => {
   assert.match(html, /Trwa naprawa/);
   const json = await (await fetch(base + '/status.json')).json();
   assert.equal(json.incidents.some((incident) => incident.title === 'Testowa przerwa DNS'), true);
+  assert.equal(json.incidents.some((incident) => Object.hasOwn(incident, 'created_by')), false);
   const row = db.get("SELECT id FROM status_incidents WHERE title = 'Testowa przerwa DNS'");
   const resolved = await fetch(base + `/admin/status/incidents/${row.id}/resolve`, {
     method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
