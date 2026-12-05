@@ -1,6 +1,6 @@
 // Passkey (WebAuthn) enrollment and emergency break-glass recovery.
 import crypto from 'node:crypto';
-import { all, get, run, nowIso, hashPassword, verifyPassword } from '../db.mjs';
+import { all, get, run, nowIso, hashPassword, verifyPassword, audit } from '../db.mjs';
 import { html as h, e } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, alert, kvList, badge, btn, table } from '../ui/components.mjs';
@@ -166,7 +166,10 @@ export function register(router) {
 
   router.post('/user/passkeys/:id/delete', (ctx) => {
     const row = get('SELECT * FROM passkeys WHERE id = ? AND user_id = ?', Number(ctx.params.id), ctx.user.id);
-    if (row) run('DELETE FROM passkeys WHERE id = ? AND user_id = ?', row.id, ctx.user.id);
+    if (row) {
+      run('DELETE FROM passkeys WHERE id = ? AND user_id = ?', row.id, ctx.user.id);
+      audit(ctx.user.username, ctx.user.level, 'passkey.delete', row.label || String(row.id), ctx.ip);
+    }
     return ctx.redirect('/user/passkeys?flash=Passkey%20usuni%C4%99ty');
   });
 
