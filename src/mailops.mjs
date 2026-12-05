@@ -250,6 +250,7 @@ export function recordMailAuth(result) {
   const byId = Object.fromEntries((result.checks || []).map((check) => [check.id, check]));
   const r = run('INSERT INTO mail_auth_history(domain,score,grade,spf,dkim,dmarc,checked_at) VALUES(?,?,?,?,?,?,?)',
     domain, Number(result.score) || 0, String(result.grade || ''), byId.spf?.ok ? 1 : 0, byId.dkim?.ok ? 1 : 0, byId.dmarc?.ok ? 1 : 0, nowIso());
+  run('DELETE FROM mail_auth_history WHERE domain = ? AND id NOT IN (SELECT id FROM mail_auth_history WHERE domain = ? ORDER BY id DESC LIMIT 200)', domain, domain);
   return Number(r.lastInsertRowid);
 }
 

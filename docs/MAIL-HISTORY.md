@@ -23,6 +23,7 @@ queries are added.
 
 - The score follows the existing deliverability checks; RBL results in sandbox
   are skipped.
-- History is not automatically pruned yet; the page reads the latest 20 rows.
+- History keeps the latest 200 snapshots per domain; older rows are pruned
+  when a new snapshot is written.
 - A missing history row does not mean DNS was wrong — only that no diagnose
   run was recorded.

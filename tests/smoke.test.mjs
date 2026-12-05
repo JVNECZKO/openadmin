@@ -3012,3 +3012,10 @@ test('public status supports conditional requests with ETag', async () => {
   assert.equal(second.status, 304);
   assert.equal((await second.text()).length, 0);
 });
+
+test('mail authentication history stays bounded per domain', async () => {
+  const mailops = await import('../src/mailops.mjs');
+  for (let i = 0; i < 205; i++) mailops.recordMailAuth({ ok: true, email: `u${i}@bounded.example.com`, score: 80, grade: 'dobra', checks: [{ id: 'spf', ok: true }, { id: 'dkim', ok: true }, { id: 'dmarc', ok: false }] });
+  const count = db.get("SELECT COUNT(*) n FROM mail_auth_history WHERE domain = 'bounded.example.com'").n;
+  assert.equal(count, 200);
+});
