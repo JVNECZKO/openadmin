@@ -8,8 +8,8 @@
 2. Select the owning domain; the panel verifies it belongs to the account.
 3. The parsed report is stored in `dmarc_reports` with org, period, policy and
    per-source rows.
-4. The summary shows weighted pass/fail, 30/50 recent reports and the top
-   failing source IPs.
+4. The summary shows weighted pass/fail, 30/50 recent reports, top failing
+   source IPs and recommendations when authentication is weak.
 
 ## Parser
 
@@ -31,7 +31,7 @@ The parser is intentionally small and dependency-free:
 
 ## Limits
 
-- Paste or API upload only; the panel does not yet poll a mailbox for rua
-  attachments.
-- ZIP/GZIP attachments must be decompressed before pasting.
+- Paste XML or base64-encoded gzip (`.xml.gz`) payloads; ZIP is not
+  supported.
+- The panel does not yet poll a mailbox for rua attachments.
 - This is aggregate reporting, not forensic (ruf) reporting.

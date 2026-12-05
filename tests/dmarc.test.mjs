@@ -23,3 +23,11 @@ test('DMARC XML parser extracts policy, records and pass/fail summary', () => {
   assert.equal(summary.sources[0].source_ip, '198.51.100.9');
   assert.equal(parseDmarcReport('<html>no</html>').ok, false);
 });
+
+test('DMARC parser accepts base64 gzip payloads', async () => {
+  const zlib = await import('node:zlib');
+  const encoded = zlib.gzipSync(Buffer.from(XML)).toString('base64');
+  const parsed = parseDmarcReport(encoded);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.report.records.length, 2);
+});

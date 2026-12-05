@@ -1,6 +1,20 @@
 // DMARC aggregate (rua) XML parser and summary. No XML parser dependency.
+import zlib from 'node:zlib';
+
+export function decodeDmarcPayload(payload) {
+  const value = String(payload || '').trim();
+  if (value.startsWith('<')) return value;
+  try {
+    const buffer = Buffer.from(value, 'base64');
+    if (buffer.length > 2 && buffer[0] === 0x1f && buffer[1] === 0x8b) return zlib.gunzipSync(buffer).toString('utf8');
+    if (value.startsWith('PK')) return null;
+  } catch { /* fall through */ }
+  return value;
+}
+
 export function parseDmarcReport(xml) {
-  const text = String(xml || '').trim();
+  const text = decodeDmarcPayload(xml);
+  if (!text) return { ok: false, error: 'Nieobsługiwany format — wklej XML lub base64 gzip' };
   if (!text || !/<feedback>/i.test(text)) return { ok: false, error: 'To nie wygląda na raport DMARC XML' };
   const pick = (source, tag) => {
     const match = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i').exec(source);
@@ -55,11 +69,16 @@ export function summarizeDmarc(records = []) {
     if (row.pass) current.pass += count; else current.fail += count;
     sources.set(row.source_ip, current);
   }
+  const recommendations = [];
+  if (total && passed / total < 0.95) recommendations.push('Skuteczność poniżej 95% — sprawdź źródła fail i skonfiguruj SPF/DKIM dla legalnych nadawców.');
+  if (records.some((row) => row.disposition === 'none' && !row.pass)) recommendations.push('Część wiadomości bez autoryzacji nie została odrzucona (p=none); rozważ quarantine/reject po analizie.');
+  if (sources.size && [...sources.values()].some((row) => row.fail > 0)) recommendations.push('Sprawdź największe źródła fail — mogą to być legalne aplikacje lub podszywanie się.');
   return {
     total,
     passed,
     failed: total - passed,
     pass_rate: total ? Math.round((passed / total) * 1000) / 10 : null,
+    recommendations,
     sources: [...sources.values()].sort((a, b) => b.fail - a.fail || b.count - a.count).slice(0, 10),
   };
 }
