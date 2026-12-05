@@ -15,6 +15,9 @@ const SERVICES = [
 
 export function statusServices() { return SERVICES; }
 
+let summaryCache = { at: 0, value: null };
+export function invalidateStatusCache() { summaryCache = { at: 0, value: null }; }
+
 function ensureTable() {
   run(`CREATE TABLE IF NOT EXISTS status_checks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,15 +55,17 @@ export async function runStatusCheck({ probe = tcpProbe, provider = systemProvid
     for (const port of ports) { if (await probe(port)) { ok = true; break; } }
     checks.push({ ...service, status: ok ? 'ok' : 'down', latency_ms: ok ? Date.now() - started : null });
   }
+  invalidateStatusCache();
   for (const check of checks) run('INSERT INTO status_checks(service,status,latency_ms,created_at) VALUES(?,?,?,?)', check.id, check.status, check.latency_ms, nowIso());
   run("DELETE FROM status_checks WHERE created_at < ?", new Date(Date.now() - 120 * 86400000).toISOString());
   return { ok: true, checks };
 }
 
-export function statusSummary() {
+export function statusSummary({ fresh = false } = {}) {
+  if (!fresh && summaryCache.value && Date.now() - summaryCache.at < 5000) return summaryCache.value;
   ensureTable();
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
-  return SERVICES.map((service) => {
+  const value = SERVICES.map((service) => {
     const rows = all('SELECT status,latency_ms,created_at FROM status_checks WHERE service = ? AND created_at >= ? ORDER BY id DESC LIMIT 500', service.id, since);
     const latest = rows[0] || null;
     const avg = rows.filter((row) => Number.isFinite(row.latency_ms)).map((row) => row.latency_ms);
@@ -75,6 +80,8 @@ export function statusSummary() {
       daily: statusDaily(service.id, { days: 30 }),
     };
   });
+  summaryCache = { at: Date.now(), value };
+  return value;
 }
 
 export function buildDailyBuckets(rows = [], { days = 30, now = Date.now() } = {}) {

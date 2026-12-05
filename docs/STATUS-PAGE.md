@@ -47,7 +47,8 @@ check job.
 ## Operations
 
 Admin → **Status publiczny** (`/admin/status`) shows the table and a **Sprawdź
-teraz** button. The public endpoints cache for 60 seconds and the HTML refreshes
+teraz** button. The service summary is cached for five seconds in-process (invalidated after a
+check); public endpoints cache for 60 seconds and the HTML refreshes
 every two minutes.
 
 ## Limits
