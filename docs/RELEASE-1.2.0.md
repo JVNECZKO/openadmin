@@ -6,9 +6,9 @@ gate and the version bump is committed.
 
 ## Gate
 
-1. `node tools/release-check.mjs` and `node --test --test-timeout=120000 tests/` — currently **419/419**.
+1. `node tools/release-check.mjs` and `node --test --test-timeout=120000 tests/` — currently **434/434**.
 2. `node tools/qa-final.mjs --widths 390,768,1024,1280,1440 --out /tmp/qa-1.2.0`
-   — 502 routes, 0 issues, 14/14 security checks, 29 axe pages.
+   — 502 routes, 0 issues, 14/14 security checks, 29 axe pages, 109 screenshots.
 3. Backup a live 1.1.0 data directory and restore it into a staging 1.2.0
    instance; verify login, domains, mailboxes, DNS and backups.
 4. Run one real update dry-run and one restore exercise on Debian.
