@@ -17,5 +17,7 @@ test('CLI decrypts an encrypted backup with an environment passphrase', () => {
     });
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(fs.readFileSync(output), Buffer.from('cli backup payload'));
+    const second = spawnSync(process.execPath, ['bin/openadmin.mjs', 'backup-decrypt', encrypted, output], { cwd: process.cwd(), encoding: 'utf8', env: { ...process.env, OA_DATA_DIR: dir, OA_BACKUP_PASSPHRASE: 'cli-passphrase-123' } });
+    assert.notEqual(second.status, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -230,6 +230,7 @@ async function cmdBackupDecrypt() {
   if (!passphrase) return fail('Set OA_BACKUP_PASSPHRASE (not on the command line).');
   if (!fs.existsSync(input)) return fail(`File not found: ${input}`);
   const output = positional[1] || input.replace(/\.oaenc$/, '') || `${input}.tar.gz`;
+  if (fs.existsSync(output)) return fail(`Output already exists (refusing to overwrite): ${output}`);
   const { decryptBackupFile } = await import(path.join(root, 'src', 'backupcrypto.mjs'));
   const result = decryptBackupFile(input, output, passphrase);
   console.log(c.green('  Decrypted backup written.'));

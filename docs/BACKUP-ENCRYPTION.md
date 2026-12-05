@@ -42,4 +42,5 @@ random salt. A wrong passphrase fails authentication and never writes plaintext.
 
       OA_BACKUP_PASSPHRASE='…' openadmin backup-decrypt archive.tar.gz.oaenc restored.tar.gz
 
-  The passphrase is read from the environment, never argv.
+  The passphrase is read from the environment, never argv. The CLI refuses to
+overwrite an existing output file.
