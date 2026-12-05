@@ -2818,3 +2818,19 @@ test('backup readiness shows the disaster-recovery exercise register', async () 
   assert.match(html, /test\.tar\.gz|#7/);
   assert.match(html, /demoadmin/);
 });
+
+test('API action scopes do not let DNS-only keys read domain endpoints', async () => {
+  const owner = db.get("SELECT * FROM users WHERE username='demoadmin'");
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/api-keys', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const created = await fetch(base + '/admin/api-keys/create', {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, user_id: String(owner.id), name: 'dns-only', scopes: 'read', actions: 'dns' }).toString(),
+  });
+  const secret = /<pre class="code-block">(oa_[^<]+)<\/pre>/.exec(await created.text())?.[1];
+  assert.ok(secret);
+  assert.equal((await fetch(base + '/api/v1/domains', { headers: { 'X-API-Key': secret } })).status, 401);
+  const dns = await fetch(base + '/api/v1/dns/example.com', { headers: { 'X-API-Key': secret } });
+  assert.notEqual(dns.status, 401);
+});

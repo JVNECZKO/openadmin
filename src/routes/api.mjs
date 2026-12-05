@@ -93,16 +93,16 @@ function apiActionDenied(user, ctx) {
   if (!actions.length) return false;
   const path = String(ctx.apiPattern || ctx.path || '');
   const command = String(ctx.apiCommand || '');
-  if (/^\/api\/v1\/(?:me|ping|openapi\.json)/.test(path) || command === 'CMD_API_SHOW_DOMAINS') return false;
+  if (/^\/api\/v1\/(?:me|ping|openapi\.json)/.test(path)) return false;
   const checks = [
-    ['domains', /\/(?:domains|dns|ssl)(?:\/|$)/i],
+    ['domains', /\/(?:domains|ssl)(?:\/|$)/i],
     ['email', /\/(?:email|mail)(?:\/|$)/i],
     ['files', /\/files(?:\/|$)/i],
     ['customers', /\/(?:users|packages|reseller)(?:\/|$)/i],
     ['backups', /\/backups?(?:\/|$)/i],
     ['tickets', /\/tickets?(?:\/|$)/i],
     ['billing', /\/(?:billing|invoices?)(?:\/|$)/i],
-    ['dns', /(?:dns|dnssec|CMD_API_DNS)/i],
+    ['dns', /\/(?:dns|dnssec)(?:\/|$)|CMD_API_DNS/i],
   ];
   const matched = checks.filter(([, pattern]) => pattern.test(path) || pattern.test(command)).map(([action]) => action);
   if (!matched.length) return true;
