@@ -29,7 +29,7 @@ export function drStatus({ now = Date.now(), maxAgeDays = 90 } = {}) {
 export function drCsv(rows = drHistory(100)) {
   const escape = (value) => {
     const text = String(value ?? '');
-    return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+    return `"${(/^[\t\r\n ]*[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
   };
   return ['id,run_id,filename,ok,verified,entries,error,actor,created_at', ...rows.map((row) => [row.id, row.run_id, row.filename, row.ok, row.verified, row.entries, row.error, row.actor, row.created_at].map(escape).join(','))].join('\n') + '\n';
 }
