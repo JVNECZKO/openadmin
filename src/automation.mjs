@@ -45,6 +45,10 @@ export const AUTOMATION_JOBS = [
     description: 'Sends new audit_log rows to the configured signed SIEM webhook.',
   },
   {
+    key: 'service.alerts', label: 'Service availability alerts', interval_seconds: 120, initialDelaySeconds: 270,
+    description: 'Notifies admins when a core service transitions between running and stopped.',
+  },
+  {
     key: 'dr.reminder', label: 'DR exercise reminder', interval_seconds: 86400, initialDelaySeconds: 480,
     description: 'Reminds admins when no restore exercise was recorded for 90 days.',
   },
@@ -570,6 +574,16 @@ async function jobAuditForward() {
   }
 }
 
+async function jobServiceAlerts() {
+  try {
+    const { runServiceAlerts } = await import('./servicealerts.mjs');
+    const result = await runServiceAlerts();
+    return { status: result.skipped ? 'skip' : result.alerts.some((alert) => alert.severity === 'danger') ? 'warn' : 'ok', output: result.skipped ? result.reason : `checked ${result.checked}, alerts ${result.alerts.length}`, observation: String(result.alerts?.length || 0) };
+  } catch (error) {
+    return { status: 'error', output: `Service alerts failed: ${error.message}`, error: error.message };
+  }
+}
+
 async function jobDrReminder() {
   try {
     const { drStatus } = await import('./drregister.mjs');
@@ -652,6 +666,7 @@ const HANDLERS = {
   'disk.check': jobDiskCheck,
   'domains.renewal': jobDomainsRenewal,
   'audit.forward': jobAuditForward,
+  'service.alerts': jobServiceAlerts,
   'dr.reminder': jobDrReminder,
   'update.watchdog': jobUpdateWatchdog,
   'usage.alerts': jobUsageAlerts,

@@ -20,6 +20,14 @@ notification (and push for the `quota` event) at `warn` or `danger` (≥95%).
 Alerts use `dedupeKey = usage.alert.<user>.<metric>` with a 24-hour window, so a
 persistently full disk does not create one notification per scheduler tick.
 
+## Service alerts
+
+The same page shows core service states. The `service.alerts` job probes nginx,
+apache2, bind9, exim4, mariadb and php8.3-fpm every two minutes. A transition
+from `running` to any other state creates a `danger` admin notification; a
+return to `running` creates `ok`. The previous map is stored in
+`service_alert_state`, so only transitions notify. Sandbox mode skips the probes.
+
 ## Manual check
 
 **Sprawdź teraz** runs the same evaluation and reports how many accounts were
