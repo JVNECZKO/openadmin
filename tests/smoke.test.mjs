@@ -3097,3 +3097,18 @@ test('pointer delete is scoped to the owner', async () => {
   assert.equal(response.status, 302);
   assert.equal(db.get('SELECT id FROM dns_records WHERE id = ?', pointer.lastInsertRowid).id, pointer.lastInsertRowid);
 });
+
+test('subdomain delete returns a redirect instead of leaving the request open', async () => {
+  const user = db.get("SELECT * FROM users WHERE username='demouser'");
+  const domain = db.get("SELECT * FROM domains WHERE username='demouser' LIMIT 1");
+  const row = db.run('INSERT INTO subdomains(domain_id,username,name,php_version,docroot,created_at) VALUES(?,?,?,?,?,?)', domain.id, 'demouser', 'delete-me', '8.3', `/home/demouser/${domain.name}/delete-me`, db.nowIso());
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + '/user/subdomains', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const response = await fetch(base + `/user/subdomains/${row.lastInsertRowid}/delete`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(response.status, 302);
+  assert.equal(Boolean(db.get('SELECT id FROM subdomains WHERE id = ?', row.lastInsertRowid)), false);
+});
