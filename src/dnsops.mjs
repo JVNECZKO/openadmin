@@ -520,6 +520,14 @@ function restoreSnapshot(snapshot) {
   return { ok: true, domain: snapshot.domain, records: (snapshot.records || []).length };
 }
 
+/** Public wrapper for recording a zone snapshot before a manual mutation. */
+export function snapshotZone(domain, { actor = 'admin', source = 'manual' } = {}) {
+  const name = String(domain || '').trim().toLowerCase();
+  const d = get('SELECT * FROM domains WHERE name = ?', name);
+  if (!d) return { ok: false, error: 'Domain not found' };
+  return { ok: true, snapshot: storeSnapshot(name, { actor, source }) };
+}
+
 /** Apply a template/builtin zone plan with a pre-change snapshot. */
 export function applyZonePlan(domain, { dryRun = false, actor = 'admin', ...opts } = {}) {
   const preview = previewZoneChange(domain, opts);

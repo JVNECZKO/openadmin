@@ -19,7 +19,7 @@ import {
   retrySiteSteps, recommendedDefaults, rememberChoices, siteMonitoring, checkSiteMonitoring,
 } from '../provisioning.mjs';
 import {
-  templates as dnsTemplates, previewZoneChange, applyZonePlan, rollbackZoneChange,
+  templates as dnsTemplates, previewZoneChange, applyZonePlan, rollbackZoneChange, snapshotZone,
   lastZoneSnapshot, publicZoneInfo, importBind, exportBind, setTemplateBinding,
 } from '../dnsops.mjs';
 import { enginePicker, sslModeSelect, provisioningSteps } from './webserver.mjs';
@@ -533,6 +533,7 @@ export function registerDomainsPost(router) {
     const type = String(ctx.body.type || 'A').toUpperCase();
     const value = String(ctx.body.value || '').trim();
     if (!value) return ctx.redirect('/user/dns?domain=' + encodeURIComponent(d.name) + '&flash=Record%20value%20is%20required&type=error');
+    snapshotZone(d.name, { actor: ctx.user.username, source: 'dns.create' });
     run('INSERT INTO dns_records(domain_id, name, type, value, priority, ttl) VALUES(?,?,?,?,?,?)',
       d.id, String(ctx.body.name || '@').trim() || '@', type, value,
       ctx.body.priority ? Number(ctx.body.priority) : null, Number(ctx.body.ttl) || 3600);
@@ -547,6 +548,7 @@ export function registerDomainsPost(router) {
     if (!r) return ctx.redirect('/user/dns?flash=Record%20not%20found&type=error');
     const d = domainFor(ctx.user, r.domain_id);
     if (!d) return ctx.redirect('/user/dns?flash=Access%20denied&type=error');
+    snapshotZone(d.name, { actor: ctx.user.username, source: 'dns.delete' });
     run('DELETE FROM dns_records WHERE id = ?', r.id);
     rebuildZone(d.name);
     apply({ dns: true });
@@ -557,6 +559,7 @@ export function registerDomainsPost(router) {
     const r = get('SELECT * FROM dns_records WHERE id = ?', Number(ctx.params.id));
     const d = r ? domainFor(ctx.user, r.domain_id) : null;
     if (!d) return ctx.redirect('/user/dns?flash=Record%20not%20found&type=error');
+    snapshotZone(d.name, { actor: ctx.user.username, source: 'dns.update' });
     run('UPDATE dns_records SET name = ?, type = ?, value = ?, priority = ?, ttl = ? WHERE id = ?',
       String(ctx.body.name || '@'), String(ctx.body.type || 'A').toUpperCase(), String(ctx.body.value || ''),
       ctx.body.priority ? Number(ctx.body.priority) : null, Number(ctx.body.ttl) || 3600, r.id);

@@ -3070,3 +3070,16 @@ test('backup upload encryption uses the saved user passphrase', async () => {
   assert.equal(fs.readFileSync(restored, 'utf8'), 'backup payload');
   fs.rmSync(file, { force: true }); fs.rmSync(encrypted.path, { force: true }); fs.rmSync(restored, { force: true });
 });
+
+test('manual DNS changes create a rollback snapshot', async () => {
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + '/user/dns?domain=example.com', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const result = await fetch(base + '/user/dns/add', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, domain: 'example.com', name: 'snapshot-test', type: 'TXT', value: 'snapshot-value', ttl: '3600' }).toString(),
+  });
+  assert.equal(result.status, 302);
+  const snapshots = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'dns_zone_snapshots:example.com'").value);
+  assert.equal(snapshots.some((entry) => entry.source === 'dns.create'), true);
+});
