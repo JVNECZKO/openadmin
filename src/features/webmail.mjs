@@ -347,7 +347,7 @@ export function register(router) {
     ctx.res.writeHead(200, {
       'Content-Type': row.mime || 'application/octet-stream',
       'Content-Length': data.length,
-      'Content-Disposition': `attachment; filename="${row.filename.replace(/"/g, '')}"`,
+      'Content-Disposition': `attachment; filename="${String(row.filename).replace(/[\r\n"\\/]/g, '_').replace(/[^\x20-\x7e]/g, '_').slice(0, 120) || 'attachment'}"`,
     });
     ctx.res.end(data);
     return { handled: true };
