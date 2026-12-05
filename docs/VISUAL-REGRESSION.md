@@ -30,7 +30,9 @@ node tools/visual-regression.mjs --baseline old/shots --current new/shots \
   --threshold 0.5 --out /tmp/visual-diff.json
 ```
 
-Exit code 1 means at least one image changed or could not be decoded.
+Add `--html /tmp/visual-diff.html` for a self-contained side-by-side report
+with embedded baseline/current PNGs. Exit code 1 means at least one image
+changed or could not be decoded.
 
 ## Format support
 

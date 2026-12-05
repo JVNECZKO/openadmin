@@ -43,8 +43,11 @@ test('visual-regression CLI fails on changed pixels and writes a report', async 
   const a = png(2, 2, Buffer.from([0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]));
   const b = png(2, 2, Buffer.from([255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]));
   fs.writeFileSync(path.join(before, 'page.png'), a); fs.writeFileSync(path.join(after, 'page.png'), b);
-  const result = spawnSync(process.execPath, ['tools/visual-regression.mjs', '--baseline', before, '--current', after, '--threshold', '1', '--out', path.join(dir, 'report.json')], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['tools/visual-regression.mjs', '--baseline', before, '--current', after, '--threshold', '1', '--out', path.join(dir, 'report.json'), '--html', path.join(dir, 'report.html')], { encoding: 'utf8' });
   const report = JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8'));
   assert.equal(result.status, 1);
   assert.equal(report.changed, 1);
+  const html = fs.readFileSync(path.join(dir, 'report.html'), 'utf8');
+  assert.match(html, /page\.png/);
+  assert.match(html, /data:image\/png;base64,/);
 });
