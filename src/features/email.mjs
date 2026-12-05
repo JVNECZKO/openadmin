@@ -340,6 +340,8 @@ export function register(router) {
     if (!a || !domainFor(ctx.user, a.domain_id)) return ctx.redirect('/user/email/autoresponders?flash=Not%20found&type=error');
     run('UPDATE autoresponders SET subject = ?, body = ?, enabled = ? WHERE id = ?',
       String(ctx.body.subject || a.subject), String(ctx.body.body || a.body), ctx.body.enabled ? 1 : 0, a.id);
+    syncMail(); apply({ mail: true });
+    audit(ctx.user.username, ctx.user.level, 'email.autoresponder.update', a.email, ctx.ip);
     return ctx.redirect('/user/email/autoresponders?flash=Autoresponder%20updated');
   });
 
@@ -347,6 +349,7 @@ export function register(router) {
     const a = get('SELECT * FROM autoresponders WHERE id = ?', Number(ctx.params.id));
     if (a && domainFor(ctx.user, a.domain_id)) {
       run('DELETE FROM autoresponders WHERE id = ?', a.id);
+      syncMail(); apply({ mail: true });
       audit(ctx.user.username, ctx.user.level, 'email.autoresponder.delete', a.email, ctx.ip);
     }
     return ctx.redirect('/user/email/autoresponders?flash=Autoresponder%20deleted');
@@ -415,6 +418,7 @@ export function register(router) {
     const v = get('SELECT * FROM vacation WHERE id = ?', Number(ctx.params.id));
     if (!v || !domainFor(ctx.user, v.domain)) return ctx.redirect('/user/email/vacation?flash=Not%20found&type=error');
     run('UPDATE vacation SET subject=?, body=?, start_date=?, end_date=? WHERE id=?', String(ctx.body.subject || v.subject), String(ctx.body.body || ''), ctx.body.start_date || null, ctx.body.end_date || null, v.id);
+    syncMail(); apply({ mail: true });
     audit(ctx.user.username, ctx.user.level, 'email.vacation.update', v.email, ctx.ip);
     return ctx.redirect('/user/email/vacation?domain=' + encodeURIComponent(v.domain) + '&flash=Updated');
   });
@@ -423,6 +427,7 @@ export function register(router) {
     const v = get('SELECT * FROM vacation WHERE id = ?', Number(ctx.params.id));
     if (!v || !domainFor(ctx.user, v.domain)) return ctx.redirect('/user/email/vacation?flash=Not%20found&type=error');
     run('UPDATE vacation SET enabled = ? WHERE id = ?', v.enabled ? 0 : 1, v.id);
+    syncMail(); apply({ mail: true });
     return ctx.redirect('/user/email/vacation?domain=' + encodeURIComponent(v.domain) + '&flash=Updated');
   });
 
@@ -430,6 +435,7 @@ export function register(router) {
     const v = get('SELECT * FROM vacation WHERE id = ?', Number(ctx.params.id));
     if (!v || !domainFor(ctx.user, v.domain)) return ctx.redirect('/user/email/vacation?flash=Not%20found&type=error');
     run('DELETE FROM vacation WHERE id = ?', v.id);
+    syncMail(); apply({ mail: true });
     audit(ctx.user.username, ctx.user.level, 'email.vacation.delete', v.email, ctx.ip);
     return ctx.redirect('/user/email/vacation?domain=' + encodeURIComponent(v.domain) + '&flash=Deleted');
   });
