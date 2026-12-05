@@ -3037,3 +3037,9 @@ test('DMARC history stays bounded per account and domain', async () => {
   capDmarcReports(user.id, 'dmarc-bounded.example.com');
   assert.equal(db.get("SELECT COUNT(*) n FROM dmarc_reports WHERE domain='dmarc-bounded.example.com'").n, 500);
 });
+
+test('status incidents stay bounded at 500 rows', async () => {
+  const { createStatusIncident } = await import('../src/statuspage.mjs');
+  for (let i = 0; i < 505; i++) createStatusIncident({ title: `incident-${i}`, severity: 'minor' }, 'test');
+  assert.equal(db.get('SELECT COUNT(*) n FROM status_incidents').n, 500);
+});

@@ -134,6 +134,7 @@ export function createStatusIncident({ title, body = '', severity = 'minor', aff
   const r = run('INSERT INTO status_incidents(title,body,severity,affected,started_at,created_by,created_at) VALUES(?,?,?,?,?,?,?)',
     cleanTitle, String(body || '').slice(0, 2000), level, JSON.stringify(services), nowIso(), String(actor || 'admin'), nowIso());
   run('CREATE TABLE IF NOT EXISTS status_incident_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, incident_id INTEGER NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'update\', created_at TEXT NOT NULL)');
+  run('DELETE FROM status_incidents WHERE id NOT IN (SELECT id FROM status_incidents ORDER BY id DESC LIMIT 500)');
   return { ok: true, id: Number(r.lastInsertRowid) };
 }
 

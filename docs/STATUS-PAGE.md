@@ -38,6 +38,12 @@ the admin table. Admins can append updates (`monitoring`, `identified`,
 `resolved`); the newest update is shown publicly. An update with status
 `resolved` also closes the incident. Incidents never include customer data.
 
+## Retention
+
+Incidents keep the latest 500 rows; older rows are pruned when a new incident
+is published. `status_checks` samples older than 120 days are pruned by the
+check job.
+
 ## Operations
 
 Admin → **Status publiczny** (`/admin/status`) shows the table and a **Sprawdź
