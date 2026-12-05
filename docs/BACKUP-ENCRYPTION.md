@@ -37,5 +37,9 @@ random salt. A wrong passphrase fails authentication and never writes plaintext.
 ## Limits
 
 - Encryption is applied at upload time, not to the local backup directory.
-- There is no automatic decrypt on restore from a remote destination yet; use
-  the local archive or decrypt the downloaded file.
+- There is no automatic decrypt on restore from a remote destination. Decrypt a
+  downloaded `.oaenc` with:
+
+      OA_BACKUP_PASSPHRASE='…' openadmin backup-decrypt archive.tar.gz.oaenc restored.tar.gz
+
+  The passphrase is read from the environment, never argv.

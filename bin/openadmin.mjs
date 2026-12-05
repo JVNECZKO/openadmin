@@ -223,6 +223,19 @@ async function cmdApps() {
   return fail('Usage: openadmin apps status|install|start|stop [phpmyadmin|roundcube]');
 }
 
+async function cmdBackupDecrypt() {
+  const input = positional[0];
+  if (!input) return fail('Usage: OA_BACKUP_PASSPHRASE=... openadmin backup-decrypt <archive.oaenc> [output.tar.gz]');
+  const passphrase = process.env.OA_BACKUP_PASSPHRASE || '';
+  if (!passphrase) return fail('Set OA_BACKUP_PASSPHRASE (not on the command line).');
+  if (!fs.existsSync(input)) return fail(`File not found: ${input}`);
+  const output = positional[1] || input.replace(/\.oaenc$/, '') || `${input}.tar.gz`;
+  const { decryptBackupFile } = await import(path.join(root, 'src', 'backupcrypto.mjs'));
+  const result = decryptBackupFile(input, output, passphrase);
+  console.log(c.green('  Decrypted backup written.'));
+  console.log(`  Output: ${result.path}`);
+}
+
 async function cmdDemo() {
   const { db } = await load();
   db.getDb();
@@ -272,6 +285,7 @@ function help() {
     apps [status|install|start|stop] [phpmyadmin|roundcube]
     license               Show license status (free & unlimited)
     backup                Create a tarball of the database and homes
+    backup-decrypt <file> Decrypt a .oaenc upload (OA_BACKUP_PASSPHRASE env)
     doctor                Check the runtime environment
     version               Print the version
 
@@ -288,7 +302,7 @@ function help() {
 
 const commands = {
   start: cmdStart, install: cmdInstall, passwd: cmdPasswd, useradd: cmdUserAdd, userdel: cmdUserDel,
-  license: cmdLicense, doctor: cmdDoctor, backup: cmdBackup, demo: cmdDemo, info: cmdInfo, apps: cmdApps,
+  license: cmdLicense, doctor: cmdDoctor, backup: cmdBackup, 'backup-decrypt': cmdBackupDecrypt, demo: cmdDemo, info: cmdInfo, apps: cmdApps,
   version: async () => {
     const { version } = await import(path.join(root, 'package.json'), { with: { type: 'json' } });
     console.log(version);
