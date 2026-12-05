@@ -14,6 +14,13 @@ services:
       OA_ADMIN_PASSWORD: "${OA_ADMIN_PASSWORD:-}"
       OA_SERVER_NAME: "${OA_SERVER_NAME:-localhost}"
       OA_SERVER_IP: "${OA_SERVER_IP:-127.0.0.1}"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     volumes:
       - openadmin-data:/var/lib/openadmin
     healthcheck:

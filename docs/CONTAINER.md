@@ -15,17 +15,19 @@ docker compose logs -f openadmin
 Open `http://127.0.0.1:2222`. The named volume `openadmin-data` keeps SQLite,
 backups, sessions and the generated `secret.key`.
 
-For an isolated demo:
+For an isolated demo with a separate port/volume:
 
 ```bash
-OA_DEMO=1 docker compose up --build
+docker compose -f docker-compose.demo.yml up --build
+# http://127.0.0.1:2223
 ```
 
 ## Image properties
 
 - Node 22.5 slim, no `npm install`, no runtime dependencies.
-- Runs as UID/GID `10001`, not root.
-- Writes only to `/var/lib/openadmin`.
+- Runs as UID/GID `10001`, not root, with a read-only root filesystem,
+  `no-new-privileges`, all capabilities dropped and a 64 MiB `/tmp` tmpfs.
+- Writes persistent data only to `/var/lib/openadmin`.
 - Non-root `HEALTHCHECK` hits `/healthz`.
 - Only port 2222 is exposed.
 

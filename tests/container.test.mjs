@@ -17,5 +17,9 @@ test('compose uses a named data volume and does not expose the Docker socket', (
   assert.match(compose, /openadmin-data:\/var\/lib\/openadmin/);
   assert.match(compose, /"2222:2222"/);
   assert.doesNotMatch(compose, /docker\.sock|privileged:\s*true/);
+  assert.match(compose, /read_only: true/);
+  assert.match(compose, /no-new-privileges:true/);
+  assert.match(compose, /cap_drop:\s*\n\s*- ALL/);
+  assert.match(compose, /tmpfs:/);
   assert.match(compose, /OA_DATA_DIR: "\/var\/lib\/openadmin"/);
 });
