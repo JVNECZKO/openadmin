@@ -18,6 +18,8 @@ export function register(router) {
           <div class="field"><label class="field-label" for="oidc-client">Client ID</label><input id="oidc-client" name="client_id" value="${config.client_id}" required></div>
           <div class="field"><label class="field-label" for="oidc-secret">Client Secret</label><input id="oidc-secret" name="secret" type="password" placeholder="${config.secret_set ? 'sekret zapisany — wpisz nowy' : 'sekret klienta'}" autocomplete="new-password"></div>
           <div class="field"><label class="field-label" for="oidc-redirect">Redirect URI</label><input id="oidc-redirect" name="redirect_uri" type="url" value="${config.redirect_uri}" placeholder="https://panel.example.com/login/oidc/callback" required></div>
+          <div class="field"><label class="field-label" for="oidc-role-claim">Claim ról zespołu</label><input id="oidc-role-claim" name="role_claim" value="${config.role_claim}" placeholder="groups"><p class="field-help">Mapowanie dotyczy tylko istniejących członków zespołu resellera.</p></div>
+          <div class="field field-full"><label class="field-label" for="oidc-role-map">Mapa grup → rola (JSON)</label><textarea id="oidc-role-map" name="role_map" rows="3" class="code-block" placeholder='{"openadmin-support":"support","openadmin-billing":"billing"}'>${config.role_map}</textarea></div>
         </div>
         <div class="field field-full"><label class="check-field"><input type="checkbox" name="enabled" value="1" ${config.enabled ? 'checked' : ''}> <span>Włącz logowanie SSO</span></label></div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz SSO</button><button class="btn btn-secondary" type="submit" formaction="${A}/test">Sprawdź discovery</button></div>

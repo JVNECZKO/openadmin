@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import { get, run, nowIso, setting, setSetting, audit } from './db.mjs';
 import { encryptSecret, decryptSecret } from './secrets.mjs';
+import { TEAM_ROLES } from './team.mjs';
 import { safeFetch } from './outbound.mjs';
 
 const KEY = 'oidc_config';
@@ -23,6 +24,8 @@ export function oidcConfig() {
     client_id: String(raw.client_id || ''),
     redirect_uri: String(raw.redirect_uri || ''),
     secret_set: !!raw.secret,
+    role_claim: String(raw.role_claim || 'groups'),
+    role_map: String(raw.role_map || ''),
   };
 }
 
@@ -35,7 +38,10 @@ export function saveOidcConfig(input = {}, actor = 'admin') {
   if (enabled && (!/^https:\/\//.test(issuer) || !clientId || !/^https?:\/\//.test(redirectUri))) return { ok: false, error: 'Włączone SSO wymaga HTTPS issuera, Client ID i redirect URI' };
   const secret = String(input.secret || '').trim() ? encryptSecret(String(input.secret).trim()) : current.secret;
   if (enabled && !secret) return { ok: false, error: 'Dodaj Client Secret przed włączeniem SSO' };
-  setSetting(KEY, JSON.stringify({ enabled, issuer, client_id: clientId, redirect_uri: redirectUri, secret }));
+  const roleClaim = String(input.role_claim || current.role_claim || 'groups').trim().slice(0, 80);
+  const roleMapRaw = String(input.role_map ?? current.role_map ?? '').trim();
+  if (roleMapRaw) { try { const parsed = JSON.parse(roleMapRaw); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); for (const role of Object.values(parsed)) if (!TEAM_ROLES[role]) throw new Error(); } catch { return { ok: false, error: 'Mapa ról musi być JSON {grupa: rola_zespołu}' }; } }
+  setSetting(KEY, JSON.stringify({ enabled, issuer, client_id: clientId, redirect_uri: redirectUri, secret, role_claim: roleClaim, role_map: roleMapRaw }));
   try { audit(actor, 'admin', 'oidc.configure', issuer || 'disabled', ''); } catch { /* best effort */ }
   return { ok: true };
 }
@@ -129,6 +135,17 @@ async function verifyIdToken(idToken, { nonce, config, doc }) {
   return claims;
 }
 
+export function mapOidcRole(claims, roleMap, claim = 'groups') {
+  let mapping = {};
+  try { mapping = typeof roleMap === 'string' ? JSON.parse(roleMap || '{}') : (roleMap || {}); } catch { return null; }
+  const values = Array.isArray(claims?.[claim]) ? claims[claim] : [claims?.[claim]];
+  for (const value of values) {
+    const role = mapping[String(value)];
+    if (role && TEAM_ROLES[role]) return { role, group: String(value) };
+  }
+  return null;
+}
+
 export async function completeOidcLogin({ code, state }) {
   const config = oidcConfig();
   if (!config.enabled) return { ok: false, error: 'SSO jest wyłączone' };
@@ -148,5 +165,15 @@ export async function completeOidcLogin({ code, state }) {
   const user = get('SELECT * FROM users WHERE lower(email) = ?', email);
   if (!user) return { ok: false, error: 'Ten e-mail nie jest przypisany do konta panelu' };
   if (user.suspended) return { ok: false, error: 'Konto jest zawieszone' };
-  return { ok: true, user, redirect: row.redirect || '/', claims: { sub: claims.sub, email, iss: claims.iss } };
+  let role = null;
+  if (user.team_owner && config.role_map) {
+    role = mapOidcRole(claims, config.role_map, config.role_claim);
+    if (role && TEAM_ROLES[role.role]) {
+      run('UPDATE users SET team_role = ?, team_permissions = ? WHERE id = ?', role.role, JSON.stringify(TEAM_ROLES[role.role].permissions), user.id);
+      user.team_role = role.role;
+      user.team_permissions = JSON.stringify(TEAM_ROLES[role.role].permissions);
+      try { const { audit } = await import('./db.mjs'); audit(user.username, user.level, 'oidc.role.sync', `${role.role} (${role.group})`, ''); } catch { /* best effort */ }
+    }
+  }
+  return { ok: true, user, redirect: row.redirect || '/', role, claims: { sub: claims.sub, email, iss: claims.iss } };
 }

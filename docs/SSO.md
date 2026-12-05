@@ -23,6 +23,17 @@ Admin → **SSO / OIDC** (`/admin/sso`) enables authorization-code login with PK
 4. Suspended accounts are refused. Local TOTP/passkey 2FA still applies.
 5. A panel session is created and an audit `login.oidc` event is written.
 
+## Team role mapping
+
+For existing reseller team members, set a claim (default `groups`) and a JSON
+map such as:
+
+    {"openadmin-support":"support","openadmin-billing":"billing"}
+
+The first matching group updates `team_role` and its permission list on each
+successful SSO login. Unknown groups leave the current role unchanged. Normal
+reseller owners, admins and customers are never promoted by this map.
+
 ## Security properties
 
 - State is single-use and expires after 10 minutes.
@@ -34,6 +45,7 @@ Admin → **SSO / OIDC** (`/admin/sso`) enables authorization-code login with PK
 
 ## Limits
 
-- No SAML, group-to-role mapping or SCIM provisioning.
+- No SAML or SCIM provisioning; role mapping applies only to existing reseller
+  team members.
 - No automatic user creation; invite the e-mail as a normal panel user first.
 - JWKS is fetched on each callback; caching is a future optimization.
