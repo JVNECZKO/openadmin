@@ -39,6 +39,7 @@ export function encryptBackupFile(input, output, passphrase) {
 }
 
 export function decryptBackupFile(input, output, passphrase) {
+  if (fs.existsSync(output)) throw new Error('Output already exists');
   const size = fs.statSync(input).size;
   if (size < 8 + 16 + 12 + 16) throw new Error('Not an OpenAdmin encrypted backup');
   const source = fs.openSync(input, 'r');
