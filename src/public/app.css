@@ -3782,3 +3782,15 @@ form.oa-form[data-wizard] { max-width: 1100px; margin: 0 auto; }
   .portal-grid { grid-template-columns: 1fr; }
   .portal-row { align-items: flex-start; flex-direction: column; }
 }
+
+/* Public status page */
+.status-list { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; }
+.status-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.status-row:last-child { border-bottom: 0; }
+.status-row > div:first-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.status-meta { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; text-align: right; }
+[data-public-status] { width: min(760px, 100%); }
+@media (max-width: 560px) {
+  .status-row { flex-direction: column; gap: 6px; }
+  .status-meta { justify-content: flex-start; text-align: left; }
+}
