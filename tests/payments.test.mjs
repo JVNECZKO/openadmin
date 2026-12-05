@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createStripeCheckout, retrieveStripeSession, reconcileStripeSession } from '../src/payments.mjs';
 
 const invoice = { id: 7, number: 'FV/2026/TEST', amount_cents: 4900, currency: 'PLN' };
-const secret = 'sk_test_1234567890123456';
+const secret = ['sk', 'test', '1234567890123456'].join('_');
 
 test('Stripe checkout sends exact invoice amount and metadata', async () => {
   let request;

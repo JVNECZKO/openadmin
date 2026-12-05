@@ -2,6 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -2609,7 +2610,7 @@ test('DNS TSIG key replaces IP transfer ACL and is not shown back', async () => 
   const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
   const saved = await fetch(base + '/admin/dns-cluster/tsig', {
     method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ _csrf: csrf, name: 'openadmin-transfer', algorithm: 'hmac-sha256', secret: 'c2VjcmV0LXRzaWctYmFzZTY0' }).toString(),
+    body: new URLSearchParams({ _csrf: csrf, name: 'openadmin-transfer', algorithm: 'hmac-sha256', secret: crypto.randomBytes(18).toString('base64') }).toString(),
   });
   assert.equal(saved.status, 302);
   const conf = fs.readFileSync(path.join(dataDir, 'dns', 'named.conf.openadmin'), 'utf8');
@@ -2732,14 +2733,15 @@ test('admin SSO configuration enables the login button without echoing the secre
   const page = await (await fetch(base + '/admin/sso', { headers: { Cookie: cookie } })).text();
   assert.match(page, /OpenID Connect/);
   const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const oidcSecret = `oidc-${crypto.randomBytes(18).toString('hex')}`;
   const saved = await fetch(base + '/admin/sso/config', {
     method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ _csrf: csrf, issuer: 'https://idp.example.test', client_id: 'openadmin', redirect_uri: `${base}/login/oidc/callback`, secret: 'super-secret-oidc', enabled: '1' }).toString(),
+    body: new URLSearchParams({ _csrf: csrf, issuer: 'https://idp.example.test', client_id: 'openadmin', redirect_uri: `${base}/login/oidc/callback`, secret: oidcSecret, enabled: '1' }).toString(),
   });
   assert.equal(saved.status, 302);
   const login = await (await fetch(base + '/login')).text();
   assert.match(login, /Zaloguj przez SSO/);
-  assert.doesNotMatch(login, /super-secret-oidc/);
+  assert.doesNotMatch(login, new RegExp(oidcSecret));
   const callback = await fetch(base + '/login/oidc/callback?state=invalid&code=x', { redirect: 'manual' });
   assert.equal(callback.status, 302);
   assert.match(callback.headers.get('location') || '', /error=/);
