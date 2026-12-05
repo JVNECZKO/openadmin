@@ -135,6 +135,7 @@ export function createStatusIncident({ title, body = '', severity = 'minor', aff
     cleanTitle, String(body || '').slice(0, 2000), level, JSON.stringify(services), nowIso(), String(actor || 'admin'), nowIso());
   run('CREATE TABLE IF NOT EXISTS status_incident_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, incident_id INTEGER NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'update\', created_at TEXT NOT NULL)');
   run('DELETE FROM status_incidents WHERE id NOT IN (SELECT id FROM status_incidents ORDER BY id DESC LIMIT 500)');
+  run('DELETE FROM status_incident_updates WHERE incident_id NOT IN (SELECT id FROM status_incidents)');
   return { ok: true, id: Number(r.lastInsertRowid) };
 }
 

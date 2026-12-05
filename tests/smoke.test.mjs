@@ -3042,6 +3042,7 @@ test('status incidents stay bounded at 500 rows', async () => {
   const { createStatusIncident } = await import('../src/statuspage.mjs');
   for (let i = 0; i < 505; i++) createStatusIncident({ title: `incident-${i}`, severity: 'minor' }, 'test');
   assert.equal(db.get('SELECT COUNT(*) n FROM status_incidents').n, 500);
+  assert.equal(db.get('SELECT COUNT(*) n FROM status_incident_updates WHERE incident_id NOT IN (SELECT id FROM status_incidents)').n, 0);
 });
 
 test('incident updates stay bounded per incident', async () => {
