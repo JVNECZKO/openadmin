@@ -3111,4 +3111,6 @@ test('subdomain delete returns a redirect instead of leaving the request open', 
   });
   assert.equal(response.status, 302);
   assert.equal(Boolean(db.get('SELECT id FROM subdomains WHERE id = ?', row.lastInsertRowid)), false);
+  const snapshots = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'dns_zone_snapshots:example.com'").value);
+  assert.equal(snapshots.some((entry) => entry.source === 'subdomain.delete'), true);
 });

@@ -494,6 +494,7 @@ export function registerDomainsPost(router) {
     try { provisionSubdomainRoot(ctx.user.username, d.name, sub); } catch (e) {
       return ctx.redirect('/user/subdomains?flash=' + encodeURIComponent(`Could not create the subdomain directory: ${e.message}`) + '&type=error');
     }
+    snapshotZone(d.name, { actor: ctx.user.username, source: 'subdomain.create' });
     run(`INSERT INTO subdomains(domain_id, username, name, php_version, docroot, created_at) VALUES(?,?,?,?,?,?)`,
       d.id, ctx.user.username, sub, d.php_version, docroot, nowIso());
     run(`INSERT INTO dns_records(domain_id, name, type, value, ttl) VALUES(?,?,?,?,?)`, d.id, sub, 'A', d.ip || serverIp(), 3600);
@@ -518,6 +519,7 @@ export function registerDomainsPost(router) {
     const s = get('SELECT * FROM subdomains WHERE id = ?', Number(ctx.params.id));
     if (!s || s.username !== ctx.user.username) return ctx.redirect('/user/subdomains?flash=Not%20found&type=error');
     const d = get('SELECT * FROM domains WHERE id = ?', s.domain_id);
+    snapshotZone(d?.name, { actor: ctx.user.username, source: 'subdomain.delete' });
     run('DELETE FROM subdomains WHERE id = ?', s.id);
     run('DELETE FROM dns_records WHERE domain_id = ? AND name = ? AND type = ?', s.domain_id, s.name, 'A');
     try { removeVhost(`${s.name}.${d?.name || ''}`); } catch { /* best effort */ }
