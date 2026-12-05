@@ -456,7 +456,7 @@ export function registerApiRoutes(router) {
     ctx.res.writeHead(200, {
       'Content-Type': 'application/gzip',
       'Content-Length': stat.size,
-      'Content-Disposition': `attachment; filename="${row.filename}"`,
+      'Content-Disposition': `attachment; filename="${downloadName(row.filename)}"`,
     });
     fs.createReadStream(file).pipe(ctx.res);
     return { handled: true };
@@ -740,7 +740,7 @@ export function registerApiRoutes(router) {
       // Stream a tar.gz of the directory using the system tar (arguments are not shell-interpreted).
       ctx.res.writeHead(200, {
         'Content-Type': 'application/gzip',
-        'Content-Disposition': `attachment; filename="${path.basename(abs) || 'home'}.tar.gz"`,
+        'Content-Disposition': `attachment; filename="${downloadName(path.basename(abs) || 'home')}.tar.gz"`,
       });
       const base = path.dirname(abs);
       const tar = spawn('tar', ['-czf', '-', '-C', base, path.basename(abs)]);
@@ -752,7 +752,7 @@ export function registerApiRoutes(router) {
     ctx.res.writeHead(200, {
       'Content-Type': 'application/octet-stream',
       'Content-Length': data.length,
-      'Content-Disposition': `attachment; filename="${path.basename(abs)}"`,
+      'Content-Disposition': `attachment; filename="${downloadName(path.basename(abs))}"`,
     });
     ctx.res.end(data);
     return { handled: true };
@@ -1312,6 +1312,10 @@ function READ_KEYS() {
 
 function publicUser(u) {
   return { id: u.id, username: u.username, email: u.email, level: u.level, owner: u.owner, package: u.package, domain: u.domain, suspended: !!u.suspended, created_at: u.created_at };
+}
+
+function downloadName(value) {
+  return String(value || 'download').replace(/[\r\n"\\/]/g, '_').replace(/[^\x20-\x7e]/g, '_').slice(0, 120) || 'download';
 }
 
 function unauthorized(ctx) {
