@@ -415,14 +415,17 @@ export function register(router) {
 
   router.post('/user/email/vacation/:id/toggle', (ctx) => {
     const v = get('SELECT * FROM vacation WHERE id = ?', Number(ctx.params.id));
-    if (v) run('UPDATE vacation SET enabled = ? WHERE id = ?', v.enabled ? 0 : 1, v.id);
-    return ctx.redirect('/user/email/vacation?domain=' + encodeURIComponent(v?.domain || '') + '&flash=Updated');
+    if (!v || !domainFor(ctx.user, v.domain)) return ctx.redirect('/user/email/vacation?flash=Not%20found&type=error');
+    run('UPDATE vacation SET enabled = ? WHERE id = ?', v.enabled ? 0 : 1, v.id);
+    return ctx.redirect('/user/email/vacation?domain=' + encodeURIComponent(v.domain) + '&flash=Updated');
   });
 
   router.post('/user/email/vacation/:id/delete', (ctx) => {
     const v = get('SELECT * FROM vacation WHERE id = ?', Number(ctx.params.id));
-    if (v) run('DELETE FROM vacation WHERE id = ?', v.id);
-    return ctx.redirect('/user/email/vacation?domain=' + encodeURIComponent(v?.domain || '') + '&flash=Deleted');
+    if (!v || !domainFor(ctx.user, v.domain)) return ctx.redirect('/user/email/vacation?flash=Not%20found&type=error');
+    run('DELETE FROM vacation WHERE id = ?', v.id);
+    audit(ctx.user.username, ctx.user.level, 'email.vacation.delete', v.email, ctx.ip);
+    return ctx.redirect('/user/email/vacation?domain=' + encodeURIComponent(v.domain) + '&flash=Deleted');
   });
 
   /* ------------------------------------------------------------- catch-all */

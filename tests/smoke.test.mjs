@@ -3114,3 +3114,17 @@ test('subdomain delete returns a redirect instead of leaving the request open', 
   const snapshots = JSON.parse(db.get("SELECT value FROM settings WHERE key = 'dns_zone_snapshots:example.com'").value);
   assert.equal(snapshots.some((entry) => entry.source === 'subdomain.delete'), true);
 });
+
+test('vacation delete is scoped to the domain owner', async () => {
+  db.run("INSERT INTO vacation(domain,email,subject,body,enabled,created_at) VALUES(?,?,?,?,1,?)", 'demo.openadmin.local', 'admin@demo.openadmin.local', 'away', 'body', db.nowIso());
+  const row = db.get("SELECT * FROM vacation WHERE email = 'admin@demo.openadmin.local'");
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + '/user/email/vacation', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const response = await fetch(base + `/user/email/vacation/${row.id}/delete`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(response.status, 302);
+  assert.equal(Boolean(db.get('SELECT id FROM vacation WHERE id = ?', row.id)), true);
+});
