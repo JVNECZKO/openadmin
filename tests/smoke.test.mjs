@@ -3128,3 +3128,17 @@ test('vacation delete is scoped to the domain owner', async () => {
   assert.equal(response.status, 302);
   assert.equal(Boolean(db.get('SELECT id FROM vacation WHERE id = ?', row.id)), true);
 });
+
+test('passkey delete is scoped to the signed-in account', async () => {
+  const admin = db.get("SELECT * FROM users WHERE username='demoadmin'");
+  const row = db.run('INSERT INTO passkeys(user_id,credential_id,public_key,alg,sign_count,label,created_at) VALUES(?,?,?,?,?,?,?)', admin.id, `cred-${Date.now()}`, 'pk', -7, 0, 'admin key', db.nowIso());
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + '/user/passkeys', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const response = await fetch(base + `/user/passkeys/${row.lastInsertRowid}/delete`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(response.status, 302);
+  assert.equal(Boolean(db.get('SELECT id FROM passkeys WHERE id = ?', row.lastInsertRowid)), true);
+});

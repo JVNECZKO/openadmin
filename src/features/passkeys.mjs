@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { all, get, run, nowIso, hashPassword, verifyPassword } from '../db.mjs';
 import { html as h, e } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
-import { card, alert, kvList, badge, btn } from '../ui/components.mjs';
+import { card, alert, kvList, badge, btn, table } from '../ui/components.mjs';
 import { verifyRegistration, verifyAssertion, WebAuthnError } from '../webauthn.mjs';
 import { passwordPolicyError } from '../security.mjs';
 import { createSession, serializeCookie, hashSessionToken, destroyUserSessions } from '../auth.mjs';
@@ -50,7 +50,7 @@ export function register(router) {
     const rows = passkeysFor(ctx.user.id);
     const body = h`${card('Passkeys (WebAuthn)', h`
       ${alert('Passkey zastępuje kod TOTP na tym urządzeniu. Klucz prywatny zostaje w systemowym authenticatorze; panel przechowuje tylko klucz publiczny.', 'info')}
-      ${rows.length ? kvList(rows.map((row) => [row.label || 'Passkey', h`${badge('aktywny', 'ok')} <span class="small muted">dodany ${new Date(row.created_at).toLocaleDateString('pl-PL')}</span>`])) : alert('Nie masz jeszcze passkey. Dodaj je poniżej.', 'warn')}
+      ${rows.length ? table({ columns: [{ label: 'Passkey', render: (row) => h`<span class="cell-strong">${row.label || 'Passkey'}</span>` }, { label: 'Dodany', render: (row) => new Date(row.created_at).toLocaleDateString('pl-PL') }], rows, actions: [{ label: 'Usuń', form: (row) => `/user/passkeys/${row.id}/delete`, icon: 'trash', danger: true, confirm: 'Usunąć ten passkey?' }] }) : alert('Nie masz jeszcze passkey. Dodaj je poniżej.', 'warn')}
       <form method="post" action="/user/passkeys/options" class="oa-form mt-18" data-passkey-register>
         <input type="hidden" name="_csrf" value="${ctx.csrf}">
         <div class="form-grid">
@@ -162,6 +162,12 @@ export function register(router) {
     } catch (error) {
       return { status: 400, json: { ok: false, error: error instanceof WebAuthnError ? error.message : 'Nieprawidłowy passkey' } };
     }
+  });
+
+  router.post('/user/passkeys/:id/delete', (ctx) => {
+    const row = get('SELECT * FROM passkeys WHERE id = ? AND user_id = ?', Number(ctx.params.id), ctx.user.id);
+    if (row) run('DELETE FROM passkeys WHERE id = ? AND user_id = ?', row.id, ctx.user.id);
+    return ctx.redirect('/user/passkeys?flash=Passkey%20usuni%C4%99ty');
   });
 
   router.post('/user/passkeys/recovery', (ctx) => {
