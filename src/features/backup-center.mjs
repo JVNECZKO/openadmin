@@ -20,7 +20,7 @@ import {
 } from '../backupcenter.mjs';
 import { cancelJob, retryJob, resumeJob, jobView, listJobViews, spawnJobRunner, backupPath } from '../backups.mjs';
 import { evaluateBackupReadiness } from '../backupreadiness.mjs';
-import { recordDrExercise, drHistory, drStatus } from '../drregister.mjs';
+import { recordDrExercise, drHistory, drStatus, drCsv } from '../drregister.mjs';
 
 const A = '/admin/backup-center';
 
@@ -344,6 +344,13 @@ export function register(router) {
     const job = jobView(ctx.params.id);
     if (!job) return ctx.redirect(`${A}?tab=operations&flash=${encodeURIComponent('Nie znaleziono zadania')}&type=error`);
     return page(ctx, { title: `Zadanie #${job.id}`, subtitle: stageLabel(job.stageLabel || job.status), body: operationDetail(ctx, job), wide: true });
+  });
+
+  router.get(`${A}/dr.csv`, (ctx) => {
+    const content = drCsv();
+    ctx.res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="openadmin-dr-exercises.csv"', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(content) });
+    ctx.res.end(content);
+    return { handled: true };
   });
 
   router.get(`${A}/operations/:id/state`, (ctx) => {

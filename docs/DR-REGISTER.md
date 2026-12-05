@@ -15,6 +15,11 @@ The daily `dr.reminder` job checks the latest exercise. If there is none or it
 is older than 90 days, it creates a `warn` notification for the admin with the
 readiness link. Repeats are deduplicated for 24 hours.
 
+## Export
+
+The readiness card links to `/admin/backup-center/dr.csv` (latest 100 exercises)
+for an audit package. The export is `text/csv` and never cached.
+
 ## Why it matters
 
 A backup is not proven until a restore is tested. The register gives an

@@ -2818,6 +2818,10 @@ test('backup readiness shows the disaster-recovery exercise register', async () 
   assert.match(html, /Rejestr ćwiczeń DR/);
   assert.match(html, /test\.tar\.gz|#7/);
   assert.match(html, /demoadmin/);
+  const csv = await fetch(base + '/admin/backup-center/dr.csv', { headers: { Cookie: cookie } });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type') || '', /csv/);
+  assert.match(await csv.text(), /test\.tar\.gz/);
 });
 
 test('API action scopes do not let DNS-only keys read domain endpoints', async () => {
