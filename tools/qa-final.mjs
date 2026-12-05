@@ -1734,6 +1734,14 @@ async function main() {
       // separately below, so both themes have real evidence.
       await browser.emulateLight();
       await browser.setCookies([]);
+      // Public status must render real markup, not escaped component HTML.
+      await browser.navigate(`${base}/status`, 1280, collectors);
+      const publicStatus = await browser.evaluate(`(() => ({
+        bars: document.querySelectorAll('.uptime-bars .uptime-bar').length,
+        text: (document.querySelector('[data-public-status]')?.innerText || '').slice(0, 4000),
+      }))()`);
+      record('layout', 'public-status-markup', publicStatus.bars >= 5 && !publicStatus.text.includes('&lt;div') ? 'pass' : 'fail', `${publicStatus.bars} uptime bars; escaped=${publicStatus.text.includes('&lt;div')}`, publicStatus);
+      try { await browser.screenshot('public-status-1280'); } catch { /* ignore */ }
       await browser.navigate(`${base}/login`, 1280, collectors);
       await browser.evaluate("localStorage.setItem('oa_theme','light')");
       const lightState = await browser.evaluate(`(() => {
