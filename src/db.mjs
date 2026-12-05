@@ -1015,6 +1015,15 @@ export function dbFile() {
 export function getDb() {
   if (db) return db;
   db = new DatabaseSync(dbFile());
+  // Existing installations may predate columns referenced by SCHEMA indexes.
+  // Add those columns before executing the full schema so CREATE INDEX succeeds.
+  try {
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='users'").all();
+    if (tables.length) {
+      const existing = db.prepare('PRAGMA table_info(users)').all();
+      if (!existing.some((c) => c.name === 'team_owner')) db.exec('ALTER TABLE users ADD COLUMN team_owner TEXT');
+    }
+  } catch { /* fresh database has no users yet */ }
   db.exec(SCHEMA);
   try {
     const cols = db.prepare('PRAGMA table_info(email_accounts)').all();

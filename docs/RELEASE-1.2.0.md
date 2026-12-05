@@ -6,7 +6,7 @@ gate and the version bump is committed.
 
 ## Gate
 
-1. `node tools/release-check.mjs` and `node --test --test-timeout=120000 tests/` — currently **448/448**.
+1. `node tools/release-check.mjs` and `node --test --test-timeout=120000 tests/` — currently **449/449**.
 2. `node tools/qa-final.mjs --widths 390,768,1024,1280,1440 --out /tmp/qa-1.2.0`
    — 502 routes, 0 issues, 14/14 security checks, 29 axe pages, 110 screenshots and 55 checks (public status markup included).
 3. Backup a live 1.1.0 data directory and restore it into a staging 1.2.0
