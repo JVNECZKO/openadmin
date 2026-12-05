@@ -2859,6 +2859,9 @@ test('public status page publishes and resolves incidents', async () => {
   assert.equal(update.status, 302);
   const updated = await (await fetch(base + '/status')).text();
   assert.match(updated, /Działania w toku/);
+  const feed = await (await fetch(base + '/status.rss')).text();
+  assert.match(feed, /Działania w toku/);
+  assert.match(feed, /incident-.*-update-/);
   const resolved = await fetch(base + `/admin/status/incidents/${row.id}/resolve`, {
     method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ _csrf: csrf }).toString(),
@@ -2910,6 +2913,7 @@ test('public status RSS feed is reachable and escapes incident content', async (
   const xml = await res.text();
   assert.match(xml, /<rss version="2.0">/);
   assert.match(xml, /RSS &lt;test&gt;/);
+  assert.match(xml, /incident-/);
   assert.doesNotMatch(xml, /RSS <test>/);
 });
 

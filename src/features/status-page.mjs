@@ -45,7 +45,11 @@ export function register(router) {
   router.get('/status.rss', (ctx) => {
     const incidents = listStatusIncidents({ limit: 20 });
     const esc = (value) => String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const items = incidents.map((incident) => `    <item><title>${esc(incident.title)}</title><description>${esc(incident.body || '')}</description><pubDate>${new Date(incident.started_at).toUTCString()}</pubDate><guid isPermaLink="false">incident-${incident.id}</guid></item>`).join('\n');
+    const items = incidents.flatMap((incident) => {
+      const entries = [{ title: incident.title, body: incident.body || '', at: incident.started_at, guid: `incident-${incident.id}` }];
+      for (const update of incident.updates || []) entries.push({ title: `${incident.title} — ${update.status}`, body: update.message, at: update.created_at, guid: `incident-${incident.id}-update-${update.id}` });
+      return entries.map((entry) => `    <item><title>${esc(entry.title)}</title><description>${esc(entry.body)}</description><pubDate>${new Date(entry.at).toUTCString()}</pubDate><guid isPermaLink="false">${esc(entry.guid)}</guid></item>`);
+    }).join('\n');
     const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${esc(setting('brand_name', 'OpenAdmin'))} status</title><link>/status</link><description>Incydenty i aktualizacje usług</description>${items}</channel></rss>`;
     ctx.res.writeHead(200, { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=60' });
     ctx.res.end(xml);
