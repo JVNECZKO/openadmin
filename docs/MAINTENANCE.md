@@ -12,8 +12,8 @@ status endpoints reachable.
   `/status.json`, `/manifest.webmanifest`, `/sw.js`, `/offline` and static
   assets.
 - Administrators bypass the block so they can turn it off.
-- A configured `until` automatically expires the maintenance state; the page
-  refreshes every two minutes and does not leak customer data.
+- A configured `from` schedules the start and `until` automatically expires the
+  state; the page refreshes every two minutes and does not leak customer data.
 
 ## API
 

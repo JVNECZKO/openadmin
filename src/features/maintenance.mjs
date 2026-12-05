@@ -21,13 +21,14 @@ export function register(router) {
       ${alert('Tryb serwisowy blokuje panel klientom i resellerom, ale administrator nadal może się zalogować. Komunikacja publiczna nie zawiera danych klientów.', 'info')}
       ${card('Tryb serwisowy', h`<form method="post" action="${A}" class="oa-form">
         <input type="hidden" name="_csrf" value="${ctx.csrf}">
-        <div class="field field-full"><label class="check-field"><input type="checkbox" name="enabled" value="1" ${state.enabled ? 'checked' : ''}> <span>Włącz tryb serwisowy</span></label></div>
+        <div class="field field-full"><label class="check-field"><input type="checkbox" name="enabled" value="1" ${state.configured ? 'checked' : ''}> <span>Włącz tryb serwisowy</span></label></div>
+        <div class="field"><label class="field-label" for="maint-from">Automatyczne rozpoczęcie</label><input id="maint-from" name="from" type="datetime-local" value="${state.from ? String(state.from).slice(0, 16) : ''}"><p class="field-help">Puste = od razu.</p></div>
         <div class="field"><label class="field-label" for="maint-until">Automatyczne zakończenie</label><input id="maint-until" name="until" type="datetime-local" value="${state.until ? String(state.until).slice(0, 16) : ''}"><p class="field-help">Puste = wyłącz ręcznie.</p></div>
         <div class="field"><label class="field-label" for="maint-msg">Komunikat</label><textarea id="maint-msg" name="message" rows="3" maxlength="500">${state.message}</textarea></div>
         <div class="field field-full"><label class="check-field"><input type="checkbox" name="allow_admin" value="1" ${state.allow_admin ? 'checked' : ''}> <span>Administratorzy zachowują dostęp</span></label></div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz tryb</button><button class="btn btn-secondary" type="submit" formaction="${A}/off">Wyłącz teraz</button></div>
-      </form>`, { sub: state.enabled ? `aktywny${state.until ? ` do ${state.until}` : ''}` : state.expired ? 'wygasł' : 'wyłączony' })}
-      ${card('Stan', kvList([['Włączony', state.enabled ? 'tak' : 'nie'], ['Do', state.until || 'ręcznie'], ['Komunikat', state.message], ['Admin bypass', state.allow_admin ? 'tak' : 'nie']]))}
+      </form>`, { sub: state.enabled ? `aktywny${state.until ? ` do ${state.until}` : ''}` : state.pending ? `zaplanowany od ${state.from}` : state.expired ? 'wygasł' : 'wyłączony' })}
+      ${card('Stan', kvList([['Włączony', state.enabled ? 'tak' : 'nie'], ['Od', state.from || 'od razu'], ['Do', state.until || 'ręcznie'], ['Komunikat', state.message], ['Admin bypass', state.allow_admin ? 'tak' : 'nie']]))}
     `;
     return page(ctx, { title: 'Tryb serwisowy', subtitle: 'Planowane prace i dostęp administratora', body });
   });
