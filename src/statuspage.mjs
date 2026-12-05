@@ -102,7 +102,6 @@ export function statusDaily(service, { days = 30, now = Date.now() } = {}) {
 export function statusJson() {
   return {
     product: setting('brand_name', 'OpenAdmin'),
-    generated_at: nowIso(),
     services: statusSummary(),
     maintenance: (() => { const state = maintenanceState(); return { active: state.enabled, pending: state.pending, from: state.from || null, until: state.until || null, message: state.enabled ? state.message : (state.pending ? state.message : '') }; })(),
     incidents: listStatusIncidents({ limit: 5 }).map(({ id, title, body, severity, started_at, resolved_at, active, updates }) => ({ id, title, body, severity, started_at, resolved_at, active, updates: (updates || []).map(({ message, status, created_at }) => ({ message, status, created_at })) })),

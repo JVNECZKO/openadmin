@@ -30,7 +30,7 @@ function publicHtml() {
     <p class="small muted">${e(brand)} · status usług</p>
     ${maintenancePlanned ? `<div class="alert alert-warn" role="status"><strong>${maintenance.enabled ? 'Prace serwisowe' : 'Zaplanowane prace serwisowe'}:</strong> ${e(maintenance.message)}${maintenance.pending && maintenance.from ? ` (od ${e(maintenance.from)})` : ''}${maintenance.until ? ` (do ${e(maintenance.until)})` : ''}</div>` : ''}
     <h1>${anyDown ? 'Częściowa awaria' : allOk ? 'Wszystkie usługi działają' : 'Stan usług'}</h1>
-    <p class="small muted">Ostatnia aktualizacja: ${e(new Date().toISOString().slice(0, 16).replace('T', ' '))} UTC. Strona odświeża się co 2 minuty.</p>
+    <p class="small muted">Ostatnia aktualizacja: ${e(summary.map((service) => service.checked_at).filter(Boolean).sort().at(-1)?.slice(0, 16).replace('T', ' ') || 'brak danych')} UTC. Strona odświeża się co 2 minuty.</p>
     <div class="status-list">${rows}</div>
     ${incidents.length ? `<h2>Incydenty</h2><div class="status-list">${incidents.map((incident) => `<div class="status-row"><div><strong>${e(incident.title)}</strong><span class="small muted">${e(incident.body || '')}</span></div><div class="status-meta"><span class="badge ${incident.active ? 'danger' : 'ok'}">${incident.active ? e(incident.severity) : 'rozwiązany'}</span><span class="small muted">${e(incident.started_at.slice(0, 16).replace('T', ' '))}</span>${incident.updates?.[0] ? `<span class="small muted">Aktualizacja: ${e(incident.updates[0].message)}</span>` : ''}</div></div>`).join('')}</div>` : ''}
     <p class="small muted mt-18">Status pokazuje tylko dostępność usług, bez danych klientów. <a class="link" href="/status.json">JSON</a> · <a class="link" href="/status.rss">RSS</a></p>
