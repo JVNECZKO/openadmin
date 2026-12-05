@@ -1,6 +1,6 @@
 // Administrator Security Center: one page for host hardening.
 import { all, get, run, nowIso, audit } from '../db.mjs';
-import { html as h, formatDate } from '../util.mjs';
+import { html as h, formatDate, localDateTimeInput } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, btn, badge, alert, emptyState, kvList, form, field, tabs } from '../ui/components.mjs';
 import { icon } from '../ui/icons.mjs';
@@ -118,7 +118,7 @@ export function register(router) {
         }), { padded: false })}
         ${editing ? card(`Edytuj blokadę · ${editing.cidr}`, form([
           field({ name: 'reason', label: 'Powód', value: editing.reason || '' }),
-          field({ name: 'expires_at', label: 'Wygasa', type: 'datetime-local', value: editing.expires_at ? String(editing.expires_at).slice(0, 16) : '' }),
+          field({ name: 'expires_at', label: 'Wygasa', type: 'datetime-local', value: localDateTimeInput(editing.expires_at) }),
         ], { action: `${A}/ipblock/${editing.id}/update`, csrf: ctx.csrf, submit: 'Zapisz blokadę' })) : ''}
         ${card('Zastosuj ponownie', h`<form method="post" action="${A}/firewall/apply"><input type="hidden" name="_csrf" value="${ctx.csrf}">
           <p class="small muted">Przebudowuje nftables z bieżących blokad, krajów i ograniczeń SMTP. Może przerwać istniejące połączenia.</p>

@@ -101,6 +101,13 @@ export function html(strings, ...values) {
 }
 export const raw = (value) => ({ __raw: true, value: Array.isArray(value) ? value.join('') : String(value ?? '') });
 
+export function localDateTimeInput(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 export function parseCookies(header = '') {
   const out = {};
   for (const part of String(header).split(';')) {

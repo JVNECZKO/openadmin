@@ -4,7 +4,7 @@ import path from 'node:path';
 import { all, get, run, nowIso, hashPassword, audit, setting, setSetting, transaction } from '../db.mjs';
 import { config } from '../config.mjs';
 import { limitsFor } from '../auth.mjs';
-import { html as h, isDomain, isEmail, isUsername, formatBytes, formatDate, safeJson } from '../util.mjs';
+import { html as h, isDomain, isEmail, isUsername, formatBytes, formatDate, safeJson, localDateTimeInput } from '../util.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, btn, badge, alert, emptyState, kvList, progress, form } from '../ui/components.mjs';
 import { icon } from '../ui/icons.mjs';
@@ -575,7 +575,7 @@ export function userDetailPage(ctx, { path, target }) {
           <div class="field field-full"><label class="check-field"><input type="checkbox" name="shell_enabled" value="1" ${target.shell_enabled ? 'checked' : ''}> <span>Shell access (SSH/terminal)</span></label></div>
           <div class="field field-full"><label class="check-field"><input type="checkbox" name="suspend" value="1" ${target.suspended ? 'checked' : ''}> <span>Suspend account</span></label></div>
           <div class="field"><label class="field-label" for="oa-suspend-reason">Powód zawieszenia</label><input id="oa-suspend-reason" name="suspend_reason" value="${target.suspended_reason || ''}" placeholder="np. zaległa płatność"></div>
-          <div class="field"><label class="field-label" for="oa-suspend-until">Automatycznie odwieś</label><input id="oa-suspend-until" name="suspend_until" type="datetime-local" value="${target.suspended_until ? String(target.suspended_until).slice(0,16) : ''}"><p class="field-help">Puste = bez terminu.</p></div>
+          <div class="field"><label class="field-label" for="oa-suspend-until">Automatycznie odwieś</label><input id="oa-suspend-until" name="suspend_until" type="datetime-local" value="${localDateTimeInput(target.suspended_until)}"><p class="field-help">Puste = bez terminu.</p></div>
         </div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Save account</button>
           <a class="btn btn-ghost" href="${path}">Back to list</a></div>

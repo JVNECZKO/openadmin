@@ -1,5 +1,5 @@
 // Admin maintenance-mode controls.
-import { html as h, e } from '../util.mjs';
+import { html as h, e, localDateTimeInput } from '../util.mjs';
 import { setting } from '../db.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, alert, kvList } from '../ui/components.mjs';
@@ -14,12 +14,7 @@ export function maintenancePage() {
   return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="120"><title>Prace serwisowe · ${e(brand)}</title><link rel="stylesheet" href="/assets/app.css?v=${VERSION}"></head><body class="login-body"><div class="login-wrap single"><div class="login-card" data-maintenance><h1>Prace serwisowe</h1><p>${e(state.message)}</p>${state.until ? `<p class="small muted">Planowane zakończenie: ${e(state.until)}</p>` : ''}<a class="btn btn-primary" href="/">Spróbuj ponownie</a></div></div></body></html>`;
 }
 
-function localInput(iso) {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return '';
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
+const localInput = localDateTimeInput;
 
 export function register(router) {
   router.get(A, (ctx) => {
