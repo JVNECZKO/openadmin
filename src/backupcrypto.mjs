@@ -51,8 +51,9 @@ export function decryptBackupFile(input, output, passphrase) {
   const key = crypto.scryptSync(String(passphrase || ''), salt, 32, { N: 16384, r: 8, p: 1 });
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
   const inputFd = fs.openSync(input, 'r'); const temp = `${output}.tmp-${process.pid}`;
-  const outputFd = fs.openSync(temp, 'w', 0o600);
+  let outputFd = null;
   try {
+    outputFd = fs.openSync(temp, 'w', 0o600);
     const buffer = Buffer.allocUnsafe(1024 * 1024);
     let position = 36; const end = size - 16;
     while (position < end) {
@@ -66,7 +67,9 @@ export function decryptBackupFile(input, output, passphrase) {
     const final = decipher.final();
     if (final.length) fs.writeSync(outputFd, final);
   } catch (error) {
-    fs.closeSync(outputFd); fs.closeSync(inputFd); fs.rmSync(temp, { force: true });
+    if (outputFd !== null) { try { fs.closeSync(outputFd); } catch { /* ignore */ } }
+    try { fs.closeSync(inputFd); } catch { /* ignore */ }
+    fs.rmSync(temp, { force: true });
     throw error;
   }
   fs.closeSync(outputFd); fs.closeSync(inputFd);
