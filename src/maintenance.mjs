@@ -1,5 +1,5 @@
 // Scheduled maintenance mode with a public message and automatic expiry.
-import { setting, setSetting, audit } from './db.mjs';
+import { setting, setSetting, audit, nowIso } from './db.mjs';
 
 const KEY = 'maintenance_mode';
 
@@ -24,6 +24,7 @@ export function maintenanceState(now = Date.now()) {
     pending: window.pending,
     from: window.from,
     until: window.until,
+    started_at: String(raw.started_at || ''),
     message: String(raw.message || 'Trwają planowane prace serwisowe. Wróć za chwilę.'),
     allow_admin: raw.allow_admin !== false,
   };
@@ -31,6 +32,8 @@ export function maintenanceState(now = Date.now()) {
 
 export function saveMaintenance(input = {}, actor = 'admin') {
   const enabled = !!input.enabled;
+  let current = {};
+  try { current = JSON.parse(setting(KEY, '') || '{}') || {}; } catch { current = {}; }
   const fromRaw = String(input.from || '').trim();
   let from = '';
   if (fromRaw) {
@@ -48,7 +51,8 @@ export function saveMaintenance(input = {}, actor = 'admin') {
   if (from && until && new Date(from) >= new Date(until)) return { ok: false, error: 'Początek prac musi być przed końcem' };
   const message = String(input.message || '').trim().slice(0, 500) || 'Trwają planowane prace serwisowe. Wróć za chwilę.';
   const allowAdmin = input.allow_admin === '1';
-  setSetting(KEY, JSON.stringify({ enabled, from, until, message, allow_admin: allowAdmin }));
+  const startedAt = enabled ? (current.started_at || from || nowIso()) : '';
+  setSetting(KEY, JSON.stringify({ enabled, from, until, message, allow_admin: allowAdmin, started_at: startedAt }));
   try { audit(actor, 'admin', 'maintenance.update', enabled ? `on until ${until || 'manual'}` : 'off', ''); } catch { /* best effort */ }
   return { ok: true, enabled, from, until };
 }

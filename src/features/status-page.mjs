@@ -57,7 +57,7 @@ export function register(router) {
     const esc = (value) => String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const maintenance = maintenanceState();
     const maintenanceItem = (maintenance.enabled || maintenance.pending)
-      ? `    <item><title>${esc(maintenance.enabled ? 'Prace serwisowe' : 'Zaplanowane prace serwisowe')}</title><description>${esc(maintenance.message)}</description><pubDate>${new Date(maintenance.from || Date.now()).toUTCString()}</pubDate><guid isPermaLink="false">maintenance-${esc(maintenance.from || 'active')}</guid></item>
+      ? `    <item><title>${esc(maintenance.enabled ? 'Prace serwisowe' : 'Zaplanowane prace serwisowe')}</title><description>${esc(maintenance.message)}</description><pubDate>${new Date(maintenance.started_at || maintenance.from || maintenance.until || 0).toUTCString()}</pubDate><guid isPermaLink="false">maintenance-${esc(maintenance.from || 'active')}</guid></item>
 `
       : '';
     const items = incidents.flatMap((incident) => {

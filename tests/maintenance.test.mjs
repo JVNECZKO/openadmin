@@ -10,4 +10,8 @@ test('a disabled maintenance window is not announced as planned', async () => {
   const state = maintenanceState();
   assert.equal(state.enabled, false);
   assert.equal(state.pending, false);
+  saveMaintenance({ enabled: true, message: 'Aktywne okno' });
+  const first = maintenanceState().started_at;
+  saveMaintenance({ enabled: true, message: 'Aktywne okno 2' });
+  assert.equal(maintenanceState().started_at, first);
 });
