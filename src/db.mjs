@@ -854,6 +854,18 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   last_seen TEXT
 );
 
+CREATE TABLE IF NOT EXISTS dr_exercises (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER,
+  filename TEXT,
+  ok INTEGER NOT NULL DEFAULT 0,
+  verified INTEGER NOT NULL DEFAULT 0,
+  entries INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  actor TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS mail_auth_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   domain TEXT NOT NULL,

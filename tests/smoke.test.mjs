@@ -2807,3 +2807,12 @@ test('mail deliverability tab shows stored authentication history', async () => 
   assert.match(html, /88%/);
   assert.match(html, /example\.com/);
 });
+
+test('backup readiness shows the disaster-recovery exercise register', async () => {
+  db.run('INSERT INTO dr_exercises(run_id,filename,ok,verified,entries,actor,created_at) VALUES(?,?,?,?,?,?,?)', 7, 'test.tar.gz', 1, 1, 12, 'demoadmin', db.nowIso());
+  const cookie = await loginAs('demoadmin');
+  const html = await (await fetch(base + '/admin/backup-center?tab=readiness', { headers: { Cookie: cookie } })).text();
+  assert.match(html, /Rejestr ćwiczeń DR/);
+  assert.match(html, /test\.tar\.gz|#7/);
+  assert.match(html, /demoadmin/);
+});

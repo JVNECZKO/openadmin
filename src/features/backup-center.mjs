@@ -20,6 +20,7 @@ import {
 } from '../backupcenter.mjs';
 import { cancelJob, retryJob, resumeJob, jobView, listJobViews, spawnJobRunner, backupPath } from '../backups.mjs';
 import { evaluateBackupReadiness } from '../backupreadiness.mjs';
+import { recordDrExercise, drHistory, drStatus } from '../drregister.mjs';
 
 const A = '/admin/backup-center';
 
@@ -136,6 +137,8 @@ export function register(router) {
     try { restoreTest = JSON.parse(setting('backup_restore_test', '') || 'null'); } catch { restoreTest = null; }
     const latestRun = runs.find((run) => ['complete', 'succeeded', 'ok'].includes(String(run.status))) || null;
     const readiness = evaluateBackupReadiness({ runs, servers, restoreTest, localExists: latestRun ? fs.existsSync(backupPath(latestRun.filename)) : false });
+    const dr = drStatus();
+    const exercises = drHistory(10);
     const body = h`
       ${tabs([
         { key: 'servers', label: 'Lokalizacje', count: servers.length },
@@ -267,6 +270,20 @@ export function register(router) {
           </div>
         `, { sub: 'Trzy kopie, dwa nośniki, jedna poza serwerem; test jest tylko odczytem' })}
         ${restoreTest?.at ? card('Ostatni test przywracania', kvList([['Data', restoreTest.at], ['Backup', `#${restoreTest.runId}`], ['Wynik', restoreTest.ok ? 'OK' : 'błąd'], ['Integralność SHA-256', restoreTest.verified ? 'zgodna' : 'brak/niezgodna'], ['Wpisy', String(restoreTest.entries || 0)], ['Błąd', restoreTest.error || '—']])) : ''}
+        ${card('Rejestr ćwiczeń DR', h`
+          ${alert(dr.due ? `Brak testu przywracania od ${dr.maxAgeDays} dni — wykonaj ćwiczenie i zapisz wynik.` : `Ostatnie ćwiczenie ${dr.ageDays === 0 ? 'dziś' : `${dr.ageDays} dni temu`}.`, dr.due ? 'warn' : 'ok')}
+          ${exercises.length ? table({
+            columns: [
+              { label: 'Data', render: (row) => formatDate(row.created_at, { time: true }) },
+              { label: 'Backup', render: (row) => row.run_id ? `#${row.run_id}` : '—' },
+              { label: 'Wynik', render: (row) => badge(row.ok && row.verified ? 'OK' : 'problem', row.ok && row.verified ? 'ok' : 'danger') },
+              { label: 'Wpisy', key: 'entries' },
+              { label: 'Aktor', key: 'actor' },
+            ],
+            rows: exercises,
+            empty: 'Brak ćwiczeń.',
+          }) : '<p class="small muted">Brak zarejestrowanych ćwiczeń.</p>'}
+        `, { padded: false, sub: 'Audytowalna historia testów restore' })}
       ` : ''}
       ${current === 'operations' ? h`
         ${card('Zadania backupu i restore', table({
@@ -359,6 +376,7 @@ export function register(router) {
     try { preview = previewRestoreRun(latest.id); } catch (error) { preview = { ok: false, error: error.message }; }
     const result = preview.ok ? { at: nowIso(), runId: latest.id, ok: true, verified: !!preview.integrity?.verified, entries: preview.entries || 0, filename: latest.filename } : { at: nowIso(), runId: latest.id, ok: false, verified: false, entries: 0, filename: latest.filename, error: preview.error || 'test nie powiódł się' };
     setSetting('backup_restore_test', JSON.stringify(result));
+    recordDrExercise({ runId: latest.id, filename: latest.filename, ok: result.ok, verified: result.verified, entries: result.entries, error: result.error || '', actor: ctx.user.username });
     return ctx.redirect(`${A}?tab=readiness&flash=${encodeURIComponent(result.ok && result.verified ? 'Test przywracania zakończony pomyślnie' : 'Test wykrył problem — sprawdź integralność i wynik')}${result.ok && result.verified ? '' : '&type=error'}`);
   });
 

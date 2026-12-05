@@ -45,6 +45,10 @@ export const AUTOMATION_JOBS = [
     description: 'Sends new audit_log rows to the configured signed SIEM webhook.',
   },
   {
+    key: 'dr.reminder', label: 'DR exercise reminder', interval_seconds: 86400, initialDelaySeconds: 480,
+    description: 'Reminds admins when no restore exercise was recorded for 90 days.',
+  },
+  {
     key: 'update.watchdog', label: 'Update health watchdog', interval_seconds: 300, initialDelaySeconds: 330,
     description: 'Rolls back a just-applied panel update if /healthz fails within the grace window.',
   },
@@ -566,6 +570,29 @@ async function jobAuditForward() {
   }
 }
 
+async function jobDrReminder() {
+  try {
+    const { drStatus } = await import('./drregister.mjs');
+    const state = drStatus();
+    if (!state.due) return { status: 'ok', output: `last exercise ${state.ageDays} days ago`, observation: 'current' };
+    const { addNotification } = await import('./notifications.mjs');
+    const admin = get("SELECT id FROM users WHERE level = 'admin' ORDER BY id LIMIT 1");
+    const result = addNotification({
+      userId: admin?.id || null,
+      level: 'warn',
+      title: 'DR: brak ćwiczenia przywracania',
+      body: `Ostatni test restore: ${state.lastAt || 'nigdy'}. Wykonaj test w Backup Center i zapisz wynik.`,
+      link: '/admin/backup-center?tab=readiness',
+      event: 'backup',
+      dedupeKey: 'dr.reminder',
+      dedupeWindowMs: 24 * 3600000,
+    });
+    return { status: 'warn', output: `reminder ${result.deduplicated ? 'already sent' : 'sent'}`, observation: state.lastAt || 'never' };
+  } catch (error) {
+    return { status: 'error', output: `DR reminder failed: ${error.message}`, error: error.message };
+  }
+}
+
 async function jobUpdateWatchdog() {
   try {
     const { checkUpdateWatchdog } = await import('./updates.mjs');
@@ -625,6 +652,7 @@ const HANDLERS = {
   'disk.check': jobDiskCheck,
   'domains.renewal': jobDomainsRenewal,
   'audit.forward': jobAuditForward,
+  'dr.reminder': jobDrReminder,
   'update.watchdog': jobUpdateWatchdog,
   'usage.alerts': jobUsageAlerts,
   'status.check': jobStatusCheck,
