@@ -17,5 +17,9 @@ test('backup encryption round-trips with AES-256-GCM and wrong passphrase fails'
     decryptBackupFile(encrypted, decrypted, 'correct horse battery');
     assert.deepEqual(fs.readFileSync(decrypted), fs.readFileSync(input));
     assert.throws(() => decryptBackupFile(encrypted, decrypted, 'wrong passphrase'), /authenticate|Unsupported|bad decrypt/i);
+    const tampered = Buffer.from(fs.readFileSync(encrypted));
+    tampered[tampered.length - 20] ^= 0xff;
+    fs.writeFileSync(encrypted, tampered);
+    assert.throws(() => decryptBackupFile(encrypted, decrypted, 'correct horse battery'));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
