@@ -1079,6 +1079,9 @@ test('mail queue keeps bodies, retries them and sends attachments', async () => 
     assert.match(built, /multipart\/mixed/);
     assert.match(built, /filename="note\.txt"/);
     assert.match(built, new RegExp(Buffer.from('attached content').toString('base64').slice(0, 12)));
+    const sanitized = mta.buildMessage({ from: 'a@example.com\r\nBcc: evil@example.net', to: 'x@example.net\r\nBcc: evil@example.net', subject: 'S', body: 'b', headers: { 'X-Test': 'ok\r\nBcc: evil@example.net' } });
+    assert.doesNotMatch(sanitized.split('\r\n\r\n')[0], /\r\nBcc:/i);
+    assert.match(sanitized.split('\r\n\r\n')[0], /From: a@example\.com Bcc: evil@example\.net\r\n/);
 
     const login = await fetch(base + '/webmail/login', {
       method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

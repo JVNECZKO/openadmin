@@ -41,7 +41,10 @@ function attachmentPart(file, boundary) {
 }
 
 export function buildMessage({ from, to, subject, body, headers = {}, attachments = [] }) {
-  const list = Array.isArray(to) ? to : [to];
+  const header = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+  const sender = header(from);
+  const list = (Array.isArray(to) ? to : [to]).map(header).filter(Boolean);
+  const safeHeaders = Object.entries(headers).map(([k, v]) => [header(k).replace(/[^A-Za-z0-9-]/g, ''), header(v)]).filter(([k]) => k);
   const files = (attachments || []).filter((a) => a && a.path && fs.existsSync(a.path));
   if (files.length) {
     const boundary = `openadmin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -56,28 +59,28 @@ export function buildMessage({ from, to, subject, body, headers = {}, attachment
       '',
     ];
     return [
-      `From: ${from}`,
+      `From: ${sender}`,
       `To: ${list.join(', ')}`,
       `Subject: ${String(subject || '(no subject)').replace(/[\r\n]+/g, ' ')}`,
       `Date: ${new Date().toUTCString()}`,
-      `Message-ID: <${Date.now()}.${Math.random().toString(36).slice(2)}@${from.split('@')[1] || 'localhost'}>`,
+      `Message-ID: <${Date.now()}.${Math.random().toString(36).slice(2)}@${sender.split('@')[1] || 'localhost'}>`,
       'MIME-Version: 1.0',
       `Content-Type: multipart/mixed; boundary="${boundary}"`,
-      ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`),
+      ...safeHeaders.map(([k, v]) => `${k}: ${v}`),
       '',
       ...parts,
     ].join('\r\n');
   }
   const lines = [
-    `From: ${from}`,
+    `From: ${sender}`,
     `To: ${list.join(', ')}`,
     `Subject: ${String(subject || '(no subject)').replace(/[\r\n]+/g, ' ')}`,
     `Date: ${new Date().toUTCString()}`,
-    `Message-ID: <${Date.now()}.${Math.random().toString(36).slice(2)}@${from.split('@')[1] || 'localhost'}>`,
+    `Message-ID: <${Date.now()}.${Math.random().toString(36).slice(2)}@${sender.split('@')[1] || 'localhost'}>`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: 8bit',
-    ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`),
+    ...safeHeaders.map(([k, v]) => `${k}: ${v}`),
     '',
     body || '',
   ];
