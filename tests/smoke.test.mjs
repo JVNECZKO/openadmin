@@ -2872,3 +2872,23 @@ test('DNS cluster rejects traversal in remote zone directory', async () => {
   assert.match(response.headers.get('location') || '', /type=error/);
   assert.equal(db.get("SELECT COUNT(*) n FROM dns_cluster_nodes").n, before);
 });
+
+test('public status page announces an active maintenance window', async () => {
+  const cookie = await loginAs('demoadmin');
+  const admin = await (await fetch(base + '/admin/maintenance', { headers: { Cookie: cookie } })).text();
+  const csrf = admin.match(/name="_csrf" value="([^"]+)"/)[1];
+  await fetch(base + '/admin/maintenance', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, enabled: '1', message: 'Planowany restart DNS', allow_admin: '1' }).toString(),
+  });
+  const html = await (await fetch(base + '/status')).text();
+  assert.match(html, /Prace serwisowe/);
+  assert.match(html, /Planowany restart DNS/);
+  const json = await (await fetch(base + '/status.json')).json();
+  assert.equal(json.maintenance.active, true);
+  assert.match(json.maintenance.message, /Planowany restart DNS/);
+  await fetch(base + '/admin/maintenance/off', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+});

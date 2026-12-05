@@ -3,6 +3,7 @@ import { all, get, run, nowIso, setting } from './db.mjs';
 import { config } from './config.mjs';
 import { tcpProbe } from './health.mjs';
 import { systemProvider } from './providers/index.mjs';
+import { maintenanceState } from './maintenance.mjs';
 
 const SERVICES = [
   { id: 'panel', label: 'Panel i API', description: 'Interfejs, REST API i logowanie' },
@@ -80,6 +81,7 @@ export function statusJson() {
     product: setting('brand_name', 'OpenAdmin'),
     generated_at: nowIso(),
     services: statusSummary(),
+    maintenance: (() => { const state = maintenanceState(); return { active: state.enabled, until: state.until || null, message: state.enabled ? state.message : '' }; })(),
     incidents: listStatusIncidents({ limit: 5 }).map(({ id, title, body, severity, started_at, resolved_at, active }) => ({ id, title, body, severity, started_at, resolved_at, active })),
     note: 'Sandbox checks only the panel; system services are unknown until OA_PROVIDER=linux.',
   };

@@ -1,6 +1,7 @@
 // Public status page plus admin status controls.
 import { html as h, e, formatDate } from '../util.mjs';
 import { setting } from '../db.mjs';
+import { maintenanceState } from '../maintenance.mjs';
 import { page } from '../ui/respond.mjs';
 import { card, table, badge, alert, kvList } from '../ui/components.mjs';
 import { statusSummary, statusJson, runStatusCheck, listStatusIncidents, createStatusIncident, resolveStatusIncident } from '../statuspage.mjs';
@@ -15,6 +16,7 @@ function statusLabel(status) {
 function publicHtml() {
   const summary = statusSummary();
   const incidents = listStatusIncidents({ limit: 5 });
+  const maintenance = maintenanceState();
   const anyDown = summary.some((service) => service.status === 'down');
   const allOk = summary.every((service) => service.status === 'ok');
   const brand = setting('brand_name', 'OpenAdmin');
@@ -24,6 +26,7 @@ function publicHtml() {
   </div>`).join('');
   return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Status · ${e(brand)}</title><link rel="stylesheet" href="/assets/app.css?v=${VERSION}"><meta http-equiv="refresh" content="120"></head><body class="login-body"><div class="login-wrap single"><div class="login-card" data-public-status>
     <p class="small muted">${e(brand)} · status usług</p>
+    ${maintenance.enabled ? `<div class="alert alert-warn" role="status"><strong>Prace serwisowe:</strong> ${e(maintenance.message)}${maintenance.until ? ` (do ${e(maintenance.until)})` : ''}</div>` : ''}
     <h1>${anyDown ? 'Częściowa awaria' : allOk ? 'Wszystkie usługi działają' : 'Stan usług'}</h1>
     <p class="small muted">Ostatnia aktualizacja: ${e(new Date().toISOString().slice(0, 16).replace('T', ' '))} UTC. Strona odświeża się co 2 minuty.</p>
     <div class="status-list">${rows}</div>

@@ -16,6 +16,12 @@ In sandbox mode only the panel is known; system services stay `unknown` rather
 than falsely red. On Linux the scheduler job `status.check` runs every five
 minutes and records one row per service in `status_checks`.
 
+## Maintenance window
+
+When maintenance mode is active, `/status` shows the configured message and
+until time, and `/status.json` adds a `maintenance` object. Customer sites keep
+serving; only the panel is blocked.
+
 ## History
 
 The page shows the latest observation, average latency and 30-day uptime
