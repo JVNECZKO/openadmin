@@ -674,6 +674,7 @@ export function registerDomainsPost(router) {
     if (!/^https?:\/\//i.test(to)) return ctx.redirect('/user/redirects?flash=Target%20must%20start%20with%20http(s)://&type=error');
     run('INSERT INTO redirects(domain_id, username, from_path, to_url, type, created_at) VALUES(?,?,?,?,?,?)',
       d.id, ctx.user.username, String(ctx.body.from_path || '/').trim(), to, String(ctx.body.type || '301'), nowIso());
+    apply({ web: true });
     return ctx.redirect('/user/redirects?flash=Redirect%20created');
   });
 
@@ -683,6 +684,7 @@ export function registerDomainsPost(router) {
     const to = String(ctx.body.to_url || '').trim();
     if (!/^https?:\/\//i.test(to)) return ctx.redirect('/user/redirects?flash=Target%20must%20start%20with%20http(s)://&type=error');
     run('UPDATE redirects SET from_path=?, to_url=?, type=? WHERE id=?', String(ctx.body.from_path || '/'), to, String(ctx.body.type || '301'), r.id);
+    apply({ web: true });
     audit(ctx.user.username, ctx.user.level, 'redirect.update', `${r.domain_id}:${to}`, ctx.ip);
     return ctx.redirect('/user/redirects?flash=Redirect%20updated');
   });
@@ -691,6 +693,7 @@ export function registerDomainsPost(router) {
     const r = get('SELECT * FROM redirects WHERE id = ?', Number(ctx.params.id));
     if (r && r.username === ctx.user.username) {
       run('DELETE FROM redirects WHERE id = ?', r.id);
+      apply({ web: true });
       audit(ctx.user.username, ctx.user.level, 'redirect.delete', `${r.domain_id}:${r.from_path}`, ctx.ip);
     }
     return ctx.redirect('/user/redirects?flash=Redirect%20deleted');
