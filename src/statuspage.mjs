@@ -122,8 +122,10 @@ export function addStatusIncidentUpdate(id, { message = '', status = 'update' } 
   const text = String(message || '').trim().slice(0, 2000);
   if (!text) return { ok: false, error: 'Treść aktualizacji jest wymagana' };
   run('CREATE TABLE IF NOT EXISTS status_incident_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, incident_id INTEGER NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'update\', created_at TEXT NOT NULL)');
-  run('INSERT INTO status_incident_updates(incident_id,message,status,created_at) VALUES(?,?,?,?)', row.id, text, ['update', 'monitoring', 'identified', 'resolved'].includes(status) ? status : 'update', nowIso());
-  return { ok: true };
+  const normalized = ['update', 'monitoring', 'identified', 'resolved'].includes(status) ? status : 'update';
+  run('INSERT INTO status_incident_updates(incident_id,message,status,created_at) VALUES(?,?,?,?)', row.id, text, normalized, nowIso());
+  if (normalized === 'resolved') run('UPDATE status_incidents SET resolved_at = ? WHERE id = ? AND resolved_at IS NULL', nowIso(), row.id);
+  return { ok: true, status: normalized };
 }
 
 export function incidentUpdates(id) {

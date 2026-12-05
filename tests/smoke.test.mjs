@@ -2862,6 +2862,12 @@ test('public status page publishes and resolves incidents', async () => {
   const feed = await (await fetch(base + '/status.rss')).text();
   assert.match(feed, /Działania w toku/);
   assert.match(feed, /incident-.*-update-/);
+  const resolvedByUpdate = await fetch(base + '/admin/status/incidents/update', {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, id: String(row.id), status: 'resolved', message: 'Naprawione' }).toString(),
+  });
+  assert.equal(resolvedByUpdate.status, 302);
+  assert.notEqual(db.get('SELECT resolved_at FROM status_incidents WHERE id = ?', row.id).resolved_at, null);
   const resolved = await fetch(base + `/admin/status/incidents/${row.id}/resolve`, {
     method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ _csrf: csrf }).toString(),
