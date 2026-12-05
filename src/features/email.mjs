@@ -534,6 +534,7 @@ export function register(router) {
     if (!d || !/^[a-z0-9-]{1,40}$/.test(name)) return ctx.redirect('/user/email/lists?flash=Invalid%20list%20name&type=error');
     run('INSERT INTO mailing_lists(domain_id, domain, name, members, created_at) VALUES(?,?,?,?,?)',
       d.id, d.name, name, String(ctx.body.members || '').trim(), nowIso());
+    syncMail(); apply({ mail: true });
     return ctx.redirect('/user/email/lists?flash=Mailing%20list%20created');
   });
 
@@ -541,6 +542,7 @@ export function register(router) {
     const l = get('SELECT * FROM mailing_lists WHERE id = ?', Number(ctx.params.id));
     if (!l || !domainFor(ctx.user, l.domain_id)) return ctx.redirect('/user/email/lists?flash=Not%20found&type=error');
     run('UPDATE mailing_lists SET members = ? WHERE id = ?', String(ctx.body.members || '').trim(), l.id);
+    syncMail(); apply({ mail: true });
     audit(ctx.user.username, ctx.user.level, 'email.list.update', l.name, ctx.ip);
     return ctx.redirect('/user/email/lists?flash=List%20updated');
   });
@@ -549,6 +551,7 @@ export function register(router) {
     const l = get('SELECT * FROM mailing_lists WHERE id = ?', Number(ctx.params.id));
     if (l && domainFor(ctx.user, l.domain_id)) {
       run('DELETE FROM mailing_lists WHERE id = ?', l.id);
+      syncMail(); apply({ mail: true });
       audit(ctx.user.username, ctx.user.level, 'email.list.delete', `${l.name}@${l.domain}`, ctx.ip);
     }
     return ctx.redirect('/user/email/lists?flash=List%20deleted');
@@ -636,6 +639,7 @@ export function register(router) {
     run('INSERT INTO email_filters(domain, field, operator, value, action, target, enabled, created_at) VALUES(?,?,?,?,?,?,?,?)',
       d.name, String(ctx.body.field || 'subject'), String(ctx.body.operator || 'contains'),
       String(ctx.body.value || ''), String(ctx.body.action || 'move'), String(ctx.body.target || ''), 1, nowIso());
+    syncMail(); apply({ mail: true });
     return ctx.redirect('/user/email/spam?domain=' + encodeURIComponent(d.name) + '&flash=Filter%20added');
   });
 
@@ -643,6 +647,7 @@ export function register(router) {
     const r = get('SELECT * FROM email_filters WHERE id = ?', Number(ctx.params.id));
     if (!r || !domainFor(ctx.user, r.domain_id)) return ctx.redirect('/user/email/spam?flash=Not%20found&type=error');
     run('UPDATE email_filters SET field=?, operator=?, value=?, action=?, target=? WHERE id=?', String(ctx.body.field || r.field), String(ctx.body.operator || r.operator), String(ctx.body.value || ''), String(ctx.body.action || r.action), String(ctx.body.target || ''), r.id);
+    syncMail(); apply({ mail: true });
     audit(ctx.user.username, ctx.user.level, 'email.filter.update', r.value, ctx.ip);
     return ctx.redirect('/user/email/spam?domain=' + encodeURIComponent(r.domain) + '&flash=Rule%20updated');
   });
@@ -651,6 +656,7 @@ export function register(router) {
     const f = get('SELECT * FROM email_filters WHERE id = ?', Number(ctx.params.id));
     if (f && domainFor(ctx.user, f.domain)) {
       run('DELETE FROM email_filters WHERE id = ?', f.id);
+      syncMail(); apply({ mail: true });
       audit(ctx.user.username, ctx.user.level, 'email.filter.delete', f.value, ctx.ip);
     }
     return ctx.redirect('/user/email/spam?domain=' + encodeURIComponent(f?.domain || '') + '&flash=Filter%20deleted');
