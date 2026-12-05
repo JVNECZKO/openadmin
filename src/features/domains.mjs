@@ -675,6 +675,7 @@ export function registerDomainsPost(router) {
     run('INSERT INTO redirects(domain_id, username, from_path, to_url, type, created_at) VALUES(?,?,?,?,?,?)',
       d.id, ctx.user.username, String(ctx.body.from_path || '/').trim(), to, String(ctx.body.type || '301'), nowIso());
     apply({ web: true });
+    audit(ctx.user.username, ctx.user.level, 'redirect.create', `${d.name}:${to}`, ctx.ip);
     return ctx.redirect('/user/redirects?flash=Redirect%20created');
   });
 
