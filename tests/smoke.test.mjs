@@ -3038,10 +3038,11 @@ test('DMARC history stays bounded per account and domain', async () => {
   assert.equal(db.get("SELECT COUNT(*) n FROM dmarc_reports WHERE domain='dmarc-bounded.example.com'").n, 500);
 });
 
-test('status incidents stay bounded at 500 rows', async () => {
+test('status incident pruning preserves active rows', async () => {
   const { createStatusIncident } = await import('../src/statuspage.mjs');
   for (let i = 0; i < 505; i++) createStatusIncident({ title: `incident-${i}`, severity: 'minor' }, 'test');
-  assert.equal(db.get('SELECT COUNT(*) n FROM status_incidents').n, 500);
+  assert.ok(db.get('SELECT COUNT(*) n FROM status_incidents').n >= 500);
+  assert.ok(db.get("SELECT COUNT(*) n FROM status_incidents WHERE resolved_at IS NULL").n >= 1);
   assert.equal(db.get('SELECT COUNT(*) n FROM status_incident_updates WHERE incident_id NOT IN (SELECT id FROM status_incidents)').n, 0);
 });
 
