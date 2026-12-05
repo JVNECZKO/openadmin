@@ -95,13 +95,13 @@ function apiActionDenied(user, ctx) {
   const command = String(ctx.apiCommand || '');
   if (/^\/api\/v1\/(?:me|ping|openapi\.json)/.test(path)) return false;
   const checks = [
-    ['domains', /\/(?:domains|ssl)(?:\/|$)/i],
-    ['email', /\/(?:email|mail)(?:\/|$)/i],
-    ['files', /\/files(?:\/|$)/i],
-    ['customers', /\/(?:users|packages|reseller)(?:\/|$)/i],
-    ['backups', /\/backups?(?:\/|$)/i],
-    ['tickets', /\/tickets?(?:\/|$)/i],
-    ['billing', /\/(?:billing|invoices?)(?:\/|$)/i],
+    ['domains', /\/(?:domains|ssl)(?:\/|$)|CMD_API_(?:SHOW_DOMAINS|DOMAIN|DOMAINS)/i],
+    ['email', /\/(?:email|mail)(?:\/|$)|CMD_API_(?:EMAIL|POP|MAIL|VACATION|FORWARDER|AUTORESPONDER|CATCH_ALL)/i],
+    ['files', /\/files(?:\/|$)|CMD_API_(?:FILE|FTP|WEBDAV|WEB_DISK)/i],
+    ['customers', /\/(?:users|packages|reseller)(?:\/|$)|CMD_API_(?:SHOW_USERS|USER|PACKAGE|RESELLER)/i],
+    ['backups', /\/backups?(?:\/|$)|CMD_API_(?:BACKUP|RESTORE)/i],
+    ['tickets', /\/tickets?(?:\/|$)|CMD_API_(?:TICKET|SUPPORT)/i],
+    ['billing', /\/(?:billing|invoices?)(?:\/|$)|CMD_API_(?:BILLING|INVOICE|PAYMENT)/i],
     ['dns', /\/(?:dns|dnssec)(?:\/|$)|CMD_API_DNS/i],
   ];
   const matched = checks.filter(([, pattern]) => pattern.test(path) || pattern.test(command)).map(([action]) => action);
