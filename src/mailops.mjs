@@ -267,7 +267,7 @@ export function buildDeliveryTrend(rows = [], { days = 30, now = Date.now() } = 
 export function deliveryTrend(domain, { days = 30 } = {}) {
   const since = new Date(Date.now() - (Math.max(1, Math.min(90, Number(days) || 30)) - 1) * 86400000).toISOString().slice(0, 10);
   const rows = all(`SELECT substr(created_at,1,10) day, status, COUNT(*) count FROM mail_events
-    WHERE domain = ? AND substr(created_at,1,10) >= ? GROUP BY day, status ORDER BY day`, String(domain || ''), since);
+    WHERE domain = ? AND substr(created_at,1,10) >= ? GROUP BY day, status ORDER BY day`, String(domain || '').trim().toLowerCase(), since);
   return buildDeliveryTrend(rows, { days });
 }
 
