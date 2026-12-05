@@ -829,6 +829,7 @@ export function register(router) {
     if (a) {
       systemProvider().deleteFtpUser(a.username);
       run('DELETE FROM ftp_accounts WHERE id = ?', a.id);
+      audit(ctx.user.username, ctx.user.level, 'ftp.delete', a.username, ctx.ip);
     }
     return ctx.redirect('/user/ftp?flash=FTP%20account%20deleted');
   });
@@ -990,6 +991,7 @@ export function register(router) {
     const b = get('SELECT * FROM backups WHERE id = ? AND user_id = ?', Number(ctx.params.id), ctx.user.id);
     if (b) {
       run('DELETE FROM backups WHERE id = ?', b.id);
+      audit(ctx.user.username, ctx.user.level, 'backup.delete', b.filename, ctx.ip);
       try { fs.rmSync(path.join(config.dataDir, 'backups', b.filename), { force: true }); } catch { /* ignore */ }
     }
     return ctx.redirect('/user/backups?flash=Backup%20deleted');

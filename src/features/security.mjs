@@ -285,7 +285,8 @@ export function register(router) {
   });
 
   router.post('/user/login-keys/:id/delete', (ctx) => {
-    run('DELETE FROM login_keys WHERE id = ? AND user_id = ?', Number(ctx.params.id), ctx.user.id);
+    const r = run('DELETE FROM login_keys WHERE id = ? AND user_id = ?', Number(ctx.params.id), ctx.user.id);
+    if (r.changes) audit(ctx.user.username, ctx.user.level, 'login-key.delete', String(ctx.params.id), ctx.ip);
     return ctx.redirect('/user/login-keys?flash=Login%20key%20revoked');
   });
 
@@ -325,7 +326,8 @@ export function register(router) {
   router.post('/user/ssh-keys/:id/delete', (ctx) => {
     const row = get('SELECT * FROM ssh_keys WHERE id = ? AND user_id = ?', Number(ctx.params.id), ctx.user.id);
     if (row) systemProvider().removeSshKey(ctx.user.username, row.public_key);
-    run('DELETE FROM ssh_keys WHERE id = ? AND user_id = ?', Number(ctx.params.id), ctx.user.id);
+    const r = run('DELETE FROM ssh_keys WHERE id = ? AND user_id = ?', Number(ctx.params.id), ctx.user.id);
+    if (r.changes) audit(ctx.user.username, ctx.user.level, 'ssh-key.delete', row?.name || String(ctx.params.id), ctx.ip);
     return ctx.redirect('/user/ssh-keys?flash=SSH%20key%20removed');
   });
 

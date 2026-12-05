@@ -269,7 +269,10 @@ export function register(router) {
 
   router.post('/user/email/forwarders/:id/delete', (ctx) => {
     const f = get('SELECT * FROM email_forwarders WHERE id = ?', Number(ctx.params.id));
-    if (f && domainFor(ctx.user, f.domain_id)) run('DELETE FROM email_forwarders WHERE id = ?', f.id);
+    if (f && domainFor(ctx.user, f.domain_id)) {
+      run('DELETE FROM email_forwarders WHERE id = ?', f.id);
+      audit(ctx.user.username, ctx.user.level, 'email.forwarder.delete', `${f.source}@${f.domain}`, ctx.ip);
+    }
     syncMail();
     apply({ mail: true });
     return ctx.redirect('/user/email/forwarders?flash=Forwarder%20deleted');
@@ -342,7 +345,10 @@ export function register(router) {
 
   router.post('/user/email/autoresponders/:id/delete', (ctx) => {
     const a = get('SELECT * FROM autoresponders WHERE id = ?', Number(ctx.params.id));
-    if (a && domainFor(ctx.user, a.domain_id)) run('DELETE FROM autoresponders WHERE id = ?', a.id);
+    if (a && domainFor(ctx.user, a.domain_id)) {
+      run('DELETE FROM autoresponders WHERE id = ?', a.id);
+      audit(ctx.user.username, ctx.user.level, 'email.autoresponder.delete', a.email, ctx.ip);
+    }
     return ctx.redirect('/user/email/autoresponders?flash=Autoresponder%20deleted');
   });
 
@@ -470,7 +476,10 @@ export function register(router) {
 
   router.post('/user/email/catch-all/delete', (ctx) => {
     const d = domainFor(ctx.user, ctx.body.domain);
-    if (d) run('DELETE FROM catchall WHERE domain_id = ?', d.id);
+    if (d) {
+      run('DELETE FROM catchall WHERE domain_id = ?', d.id);
+      audit(ctx.user.username, ctx.user.level, 'email.catchall.delete', d.name, ctx.ip);
+    }
     syncMail();
     apply({ mail: true });
     return ctx.redirect('/user/email/catch-all?flash=Catch-all%20removed');
@@ -532,7 +541,10 @@ export function register(router) {
 
   router.post('/user/email/lists/:id/delete', (ctx) => {
     const l = get('SELECT * FROM mailing_lists WHERE id = ?', Number(ctx.params.id));
-    if (l && domainFor(ctx.user, l.domain_id)) run('DELETE FROM mailing_lists WHERE id = ?', l.id);
+    if (l && domainFor(ctx.user, l.domain_id)) {
+      run('DELETE FROM mailing_lists WHERE id = ?', l.id);
+      audit(ctx.user.username, ctx.user.level, 'email.list.delete', `${l.name}@${l.domain}`, ctx.ip);
+    }
     return ctx.redirect('/user/email/lists?flash=List%20deleted');
   });
 
@@ -631,7 +643,10 @@ export function register(router) {
 
   router.post('/user/email/spam/:id/delete', (ctx) => {
     const f = get('SELECT * FROM email_filters WHERE id = ?', Number(ctx.params.id));
-    if (f && domainFor(ctx.user, f.domain)) run('DELETE FROM email_filters WHERE id = ?', f.id);
+    if (f && domainFor(ctx.user, f.domain)) {
+      run('DELETE FROM email_filters WHERE id = ?', f.id);
+      audit(ctx.user.username, ctx.user.level, 'email.filter.delete', f.value, ctx.ip);
+    }
     return ctx.redirect('/user/email/spam?domain=' + encodeURIComponent(f?.domain || '') + '&flash=Filter%20deleted');
   });
 

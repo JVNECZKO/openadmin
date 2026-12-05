@@ -552,6 +552,7 @@ export function registerDomainsPost(router) {
     if (!d) return ctx.redirect('/user/dns?flash=Access%20denied&type=error');
     snapshotZone(d.name, { actor: ctx.user.username, source: 'dns.delete' });
     run('DELETE FROM dns_records WHERE id = ?', r.id);
+    audit(ctx.user.username, ctx.user.level, 'dns.delete', `${d.name} #${r.id}`, ctx.ip);
     rebuildZone(d.name);
     apply({ dns: true });
     return ctx.redirect('/user/dns?domain=' + encodeURIComponent(d.name) + '&flash=Record%20deleted');
@@ -688,7 +689,10 @@ export function registerDomainsPost(router) {
 
   router.post('/user/redirects/:id/delete', (ctx) => {
     const r = get('SELECT * FROM redirects WHERE id = ?', Number(ctx.params.id));
-    if (r && r.username === ctx.user.username) run('DELETE FROM redirects WHERE id = ?', r.id);
+    if (r && r.username === ctx.user.username) {
+      run('DELETE FROM redirects WHERE id = ?', r.id);
+      audit(ctx.user.username, ctx.user.level, 'redirect.delete', `${r.domain_id}:${r.from_path}`, ctx.ip);
+    }
     return ctx.redirect('/user/redirects?flash=Redirect%20deleted');
   });
 

@@ -3150,3 +3150,17 @@ test('DR CSV neutralizes spreadsheet formulas', async () => {
   assert.match(csv, /"'=HYPERLINK/);
   assert.match(csv, /"'\+cmd/);
 });
+
+test('deleting a DNS record writes an audit entry', async () => {
+  const domain = db.get("SELECT * FROM domains WHERE username='demouser' LIMIT 1");
+  const record = db.run('INSERT INTO dns_records(domain_id,name,type,value,ttl) VALUES(?,?,?,?,?)', domain.id, 'audit-delete', 'TXT', 'value', 3600);
+  const cookie = await loginAs('demouser');
+  const page = await (await fetch(base + `/user/dns?domain=${encodeURIComponent(domain.name)}`, { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const response = await fetch(base + `/user/dns/${record.lastInsertRowid}/delete`, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf }).toString(),
+  });
+  assert.equal(response.status, 302);
+  assert.equal(Boolean(db.get("SELECT id FROM audit_log WHERE actor='demouser' AND action='dns.delete'")), true);
+});
