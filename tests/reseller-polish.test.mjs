@@ -453,6 +453,7 @@ test('reseller white-label portal shows invoices and accepts customer tickets', 
   assert.match(portal.html, new RegExp(row.number));
   assert.match(portal.html, /49,00/);
   assert.match(portal.html, /Przelew w 7 dni/);
+  assert.match(portal.html, /Status usług/);
   assert.doesNotMatch(portal.html, /OpenAdmin/);
   assert.match(portal.html, /name="subject"/);
   assert.match(portal.html, /Zapłać online/);

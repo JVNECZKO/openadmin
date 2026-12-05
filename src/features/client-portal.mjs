@@ -20,7 +20,7 @@ function portalShell(user, brand, body, { title = 'Portal klienta' } = {}) {
     ? h`<img class="portal-logo" src="${brand.logo}" alt="${brand.name}" width="38" height="38">`
     : h`<span class="portal-mark">${brand.name.slice(0, 1).toUpperCase()}</span>`;
   return h`<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)} · ${e(brand.name)}</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/app.css?v=${VERSION}"></head>
-<body class="app-body portal-body"><header class="portal-header"><a class="portal-brand" href="/portal">${logo}<span><strong>${brand.name}</strong><small>Portal klienta</small></span></a><nav class="portal-actions"><a class="link" href="/user">Panel techniczny</a><a class="link" href="/user/tickets">Wszystkie zgłoszenia</a></nav></header>
+<body class="app-body portal-body"><header class="portal-header"><a class="portal-brand" href="/portal">${logo}<span><strong>${brand.name}</strong><small>Portal klienta</small></span></a><nav class="portal-actions"><a class="link" href="/status">Status usług</a><a class="link" href="/user">Panel techniczny</a><a class="link" href="/user/tickets">Wszystkie zgłoszenia</a></nav></header>
 <main class="portal-main">${body}</main><footer class="portal-footer"><span>${brand.footer || `${brand.name} · obsługa klienta`}</span>${brand.support_email ? h`<a class="link" href="mailto:${brand.support_email}">${brand.support_email}</a>` : ''}<span class="small muted">Bezpieczne połączenie · ${new Date().getFullYear()}</span></footer></body></html>`;
 }
 
