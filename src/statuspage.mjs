@@ -16,6 +16,7 @@ const SERVICES = [
 export function statusServices() { return SERVICES; }
 
 let summaryCache = { at: 0, value: null };
+const BOOT_AT = new Date().toISOString();
 export function invalidateStatusCache() { summaryCache = { at: 0, value: null }; }
 
 function ensureTable() {
@@ -67,7 +68,7 @@ export function statusSummary({ fresh = false } = {}) {
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
   const value = SERVICES.map((service) => {
     const rows = all('SELECT status,latency_ms,created_at FROM status_checks WHERE service = ? AND created_at >= ? ORDER BY id DESC LIMIT 500', service.id, since);
-    const latest = rows[0] || (service.id === 'panel' ? { status: 'ok', latency_ms: 0, created_at: null } : null);
+    const latest = rows[0] || (service.id === 'panel' ? { status: 'ok', latency_ms: 0, created_at: BOOT_AT } : null);
     const avg = rows.filter((row) => Number.isFinite(row.latency_ms)).map((row) => row.latency_ms);
     return {
       ...service,
