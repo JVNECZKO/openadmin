@@ -23,6 +23,15 @@ screenshot fails when the changed-pixel ratio exceeds `--visual-threshold`
 (percent, default 0.5) or dimensions differ. New screenshots are reported but
 do not fail.
 
+## Update a baseline
+
+```bash
+node tools/visual-regression.mjs --update --baseline old/shots --current new/shots
+```
+
+`--update` is explicit: it copies current PNGs into the baseline and exits 0.
+Never use it in a comparison CI job.
+
 ## Standalone
 
 ```bash

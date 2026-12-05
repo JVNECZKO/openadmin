@@ -10,7 +10,18 @@ const baseline = path.resolve(arg('baseline', ''));
 const current = path.resolve(arg('current', ''));
 const out = path.resolve(arg('out', path.join(current || '.', 'visual-diff.json')));
 const htmlOut = arg('html', '');
+const update = args.includes('--update');
 const threshold = Number(arg('threshold', '0.1'));
+if (update) {
+  if (!baseline || !current || !fs.existsSync(current)) { console.error('Usage: --update needs --baseline DIR --current DIR'); process.exit(2); }
+  fs.mkdirSync(baseline, { recursive: true });
+  let copied = 0;
+  for (const name of fs.readdirSync(current).filter((entry) => entry.endsWith('.png'))) {
+    fs.copyFileSync(path.join(current, name), path.join(baseline, name)); copied++;
+  }
+  console.log(`visual baseline updated: ${copied} screenshot(s) -> ${baseline}`);
+  process.exit(0);
+}
 if (!baseline || !current || !fs.existsSync(baseline) || !fs.existsSync(current)) {
   console.error('Usage: node tools/visual-regression.mjs --baseline DIR --current DIR [--threshold 0.1] [--out report.json]');
   process.exit(2);

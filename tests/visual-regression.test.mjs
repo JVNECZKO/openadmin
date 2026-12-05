@@ -51,3 +51,14 @@ test('visual-regression CLI fails on changed pixels and writes a report', async 
   assert.match(html, /page\.png/);
   assert.match(html, /data:image\/png;base64,/);
 });
+
+
+test('visual-regression --update copies a new baseline explicitly', async () => {
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path'); const { spawnSync } = await import('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-visual-update-'));
+  const baseline = path.join(dir, 'baseline'); const current = path.join(dir, 'current'); fs.mkdirSync(current);
+  fs.writeFileSync(path.join(current, 'page.png'), png(1, 1, Buffer.from([0, 0, 0, 255])));
+  const result = spawnSync(process.execPath, ['tools/visual-regression.mjs', '--update', '--baseline', baseline, '--current', current], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.existsSync(path.join(baseline, 'page.png')), true);
+});
