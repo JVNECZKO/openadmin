@@ -31,7 +31,7 @@ function publicHtml() {
     <p class="small muted">Ostatnia aktualizacja: ${e(new Date().toISOString().slice(0, 16).replace('T', ' '))} UTC. Strona odświeża się co 2 minuty.</p>
     <div class="status-list">${rows}</div>
     ${incidents.length ? `<h2>Incydenty</h2><div class="status-list">${incidents.map((incident) => `<div class="status-row"><div><strong>${e(incident.title)}</strong><span class="small muted">${e(incident.body || '')}</span></div><div class="status-meta"><span class="badge ${incident.active ? 'danger' : 'ok'}">${incident.active ? e(incident.severity) : 'rozwiązany'}</span><span class="small muted">${e(incident.started_at.slice(0, 16).replace('T', ' '))}</span>${incident.updates?.[0] ? `<span class="small muted">Aktualizacja: ${e(incident.updates[0].message)}</span>` : ''}</div></div>`).join('')}</div>` : ''}
-    <p class="small muted mt-18">Status pokazuje tylko dostępność usług, bez danych klientów. <a class="link" href="/status.json">JSON</a></p>
+    <p class="small muted mt-18">Status pokazuje tylko dostępność usług, bez danych klientów. <a class="link" href="/status.json">JSON</a> · <a class="link" href="/status.rss">RSS</a></p>
   </div></div></body></html>`;
 }
 
@@ -41,6 +41,16 @@ export function register(router) {
     ctx.res.end(publicHtml());
     return { handled: true };
   });
+  router.get('/status.rss', (ctx) => {
+    const incidents = listStatusIncidents({ limit: 20 });
+    const esc = (value) => String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const items = incidents.map((incident) => `    <item><title>${esc(incident.title)}</title><description>${esc(incident.body || '')}</description><pubDate>${new Date(incident.started_at).toUTCString()}</pubDate><guid isPermaLink="false">incident-${incident.id}</guid></item>`).join('\n');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${esc(setting('brand_name', 'OpenAdmin'))} status</title><link>/status</link><description>Incydenty i aktualizacje usług</description>${items}</channel></rss>`;
+    ctx.res.writeHead(200, { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=60' });
+    ctx.res.end(xml);
+    return { handled: true };
+  });
+
   router.get('/status.json', (ctx) => {
     ctx.res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' });
     ctx.res.end(JSON.stringify(statusJson()));
@@ -76,7 +86,7 @@ export function register(router) {
       ${listStatusIncidents({ limit: 10 }).length ? table({ columns: [{ label: 'Tytuł', key: 'title' }, { label: 'Poziom', render: (row) => badge(row.severity, row.severity === 'critical' ? 'danger' : row.severity === 'major' ? 'warn' : 'muted') }, { label: 'Stan', render: (row) => badge(row.active ? 'aktywny' : 'rozwiązany', row.active ? 'danger' : 'ok') }, { label: 'Start', render: (row) => formatDate(row.started_at, { time: true }) }], rows: listStatusIncidents({ limit: 10 }), actions: [{ label: 'Rozwiąż', form: (row) => `${A}/incidents/${row.id}/resolve`, icon: 'check' }], empty: 'Brak incydentów.' }) : '<p class="small muted">Brak incydentów.</p>'}
       ${listStatusIncidents({ limit: 10 }).length ? h`<form method="post" action="${A}/incidents/update" class="oa-form mt-12"><input type="hidden" name="_csrf" value="${ctx.csrf}"><div class="form-grid"><div class="field"><label class="field-label" for="inc-update-id">Incydent</label><select id="inc-update-id" name="id">${listStatusIncidents({ limit: 10 }).map((incident) => h`<option value="${incident.id}">#${incident.id} · ${incident.title}</option>`)}</select></div><div class="field"><label class="field-label" for="inc-update-status">Status</label><select id="inc-update-status" name="status"><option value="update">update</option><option value="monitoring">monitoring</option><option value="identified">identified</option><option value="resolved">resolved</option></select></div></div><div class="field"><label class="field-label" for="inc-update-msg">Aktualizacja</label><input id="inc-update-msg" name="message" required maxlength="2000"></div><div class="form-actions"><button class="btn btn-secondary" type="submit">Dodaj aktualizację</button></div></form>` : ''}
       `, { sub: 'Publiczne, bez danych klientów' })}
-      ${card('Publiczne endpointy', kvList([['HTML', h`<a class="link" href="/status" target="_blank" rel="noopener">/status</a>`], ['JSON', h`<a class="link" href="/status.json" target="_blank" rel="noopener">/status.json</a>`], ['Cache', '60 s'], ['Zakres', '30 dni, maks. 500 próbek na usługę']]))}
+      ${card('Publiczne endpointy', kvList([['HTML', h`<a class="link" href="/status" target="_blank" rel="noopener">/status</a>`], ['JSON', h`<a class="link" href="/status.json" target="_blank" rel="noopener">/status.json</a>`], ['RSS', h`<a class="link" href="/status.rss" target="_blank" rel="noopener">/status.rss</a>`], ['Cache', '60 s'], ['Zakres', '30 dni, maks. 500 próbek na usługę']]))}
     `;
     return page(ctx, { title: 'Status publiczny', subtitle: 'Dostępność usług i uptime', body, wide: true });
   });

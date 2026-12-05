@@ -200,7 +200,7 @@ export async function handle(req, res) {
     const maintenance = maintenanceState();
     if (maintenance.enabled && !isAdminBypass(user)) {
       const publicDuringMaintenance = pathname === '/login' || pathname.startsWith('/login/') || pathname === '/logout'
-        || pathname === '/status' || pathname === '/status.json' || pathname === '/healthz'
+        || pathname === '/status' || pathname === '/status.json' || pathname === '/status.rss' || pathname === '/healthz'
         || pathname === '/manifest.webmanifest' || pathname === '/sw.js' || pathname === '/offline';
       if (!publicDuringMaintenance) return sendHtml(res, maintenancePage(), 503);
     }

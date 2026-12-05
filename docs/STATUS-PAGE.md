@@ -1,7 +1,8 @@
 # Public status page
 
 `/status` is a public, unauthenticated availability page for customers;
-`/status.json` is the machine-readable equivalent. Neither exposes customer
+`/status.json` is the machine-readable equivalent; `/status.rss` publishes the
+incident feed for RSS readers. Neither exposes customer
 names, domains, logs or internal addresses.
 
 ## What is checked

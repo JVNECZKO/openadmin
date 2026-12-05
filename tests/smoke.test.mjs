@@ -2899,3 +2899,15 @@ test('public status page announces an active maintenance window', async () => {
     body: new URLSearchParams({ _csrf: csrf }).toString(),
   });
 });
+
+test('public status RSS feed is reachable and escapes incident content', async () => {
+  await fetch(base + '/status');
+  db.run('INSERT INTO status_incidents(title,body,severity,affected,started_at,created_by,created_at) VALUES(?,?,?,?,?,?,?)', 'RSS <test>', 'Body & details', 'minor', '[]', db.nowIso(), 'admin', db.nowIso());
+  const res = await fetch(base + '/status.rss');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') || '', /rss\+xml/);
+  const xml = await res.text();
+  assert.match(xml, /<rss version="2.0">/);
+  assert.match(xml, /RSS &lt;test&gt;/);
+  assert.doesNotMatch(xml, /RSS <test>/);
+});
