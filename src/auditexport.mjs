@@ -31,7 +31,10 @@ export function auditJsonl(rows) {
 }
 
 export function auditCsv(rows) {
-  const escape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const escape = (value) => {
+    const text = String(value ?? '');
+    return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+  };
   return ['id,actor,level,action,target,ip,created_at', ...(rows || []).map((row) => [row.id, row.actor, row.level, row.action, row.target, row.ip, row.created_at].map(escape).join(','))].join('\n') + '\n';
 }
 

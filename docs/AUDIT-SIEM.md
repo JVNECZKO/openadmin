@@ -5,7 +5,9 @@ Admin → **Audyt i SIEM** (`/admin/audit-export`) exposes the panel `audit_log`
 ## Manual export
 
 - Filter by date, action, level and free text (actor/target/IP).
-- Download **JSON Lines** (`.jsonl`) or **CSV**; the export is capped at 1,000
+- Download **JSON Lines** (`.jsonl`) or **CSV**; the export is capped at 1,000.
+  CSV cells starting with `=`, `+`, `-` or `@` are prefixed with an apostrophe
+  to prevent spreadsheet formula injection.
   rows per request and is never cached.
 - The panel page shows the latest 200 matching events.
 
