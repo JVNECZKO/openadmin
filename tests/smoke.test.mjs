@@ -2948,3 +2948,26 @@ test('maintenance without admin bypass still allows only the maintenance page', 
     body: new URLSearchParams({ _csrf: csrf }).toString(),
   });
 });
+
+
+test('a scoped API key writes as its single tenant, not as the admin owner', async () => {
+  const owner = db.get("SELECT * FROM users WHERE username='demoadmin'");
+  const customer = db.get("SELECT * FROM users WHERE username='demouser'");
+  const cookie = await loginAs('demoadmin');
+  const page = await (await fetch(base + '/admin/api-keys', { headers: { Cookie: cookie } })).text();
+  const csrf = page.match(/name="_csrf" value="([^"]+)"/)[1];
+  const created = await fetch(base + '/admin/api-keys/create', {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: csrf, user_id: String(owner.id), name: 'tenant-writer', scopes: 'write', scope_users: 'demouser', actions: 'domains' }).toString(),
+  });
+  const secret = /<pre class="code-block">(oa_[^<]+)<\/pre>/.exec(await created.text())?.[1];
+  assert.ok(secret);
+  const domain = `tenant-${Date.now()}.example.test`;
+  const response = await fetch(base + '/api/v1/domains', {
+    method: 'POST', headers: { 'X-API-Key': secret, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ domain }),
+  });
+  assert.equal(response.status, 200);
+  const row = db.get('SELECT username FROM domains WHERE name = ?', domain);
+  assert.equal(row.username, customer.username);
+});

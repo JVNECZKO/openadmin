@@ -32,6 +32,9 @@ access; a non-empty list is deny-by-default for API paths outside those areas.
   return only those customers.
 - The scope is bound to the key, not to the owner account, and is visible in the
   key list.
+- A scoped key may write only when it names exactly one customer; the request is
+  then executed as that customer, never as the admin/reseller owner. A key with
+  multiple customer scopes is read-only for writes.
 - IP allowlists and read/write/admin scopes still apply independently.
 
 ## Limits

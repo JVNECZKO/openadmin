@@ -265,14 +265,23 @@ export function keyFromRequest(headers, ip = '', method = 'GET') {
   let actions = [];
   try { actions = JSON.parse(row.actions || '[]'); } catch { actions = []; }
   if (method !== 'GET' && !scopes.includes('write') && !scopes.includes('admin')) return null;
-  const user = get('SELECT * FROM users WHERE id = ?', row.user_id);
-  if (!user || user.suspended) return null;
+  const owner = get('SELECT * FROM users WHERE id = ?', row.user_id);
+  if (!owner || owner.suspended) return null;
+  let actor = owner;
+  // Scoped keys may write only when the scope names exactly one customer:
+  // otherwise a POST would create resources under the key owner (admin/reseller)
+  // instead of the selected tenant.
+  if (method !== 'GET' && scopeUsers.length) {
+    if (scopeUsers.length !== 1) return null;
+    actor = get('SELECT * FROM users WHERE username = ? AND suspended = 0', scopeUsers[0]);
+    if (!actor) return null;
+  }
   run('UPDATE api_keys SET last_used_at = ? WHERE id = ?', nowIso(), row.id);
-  user.api_scopes = scopes;
-  user.api_key_id = row.id;
-  user.api_key = { id: row.id, name: row.name, prefix: row.prefix, scopes, allowed_ips: allowed, scope_users: scopeUsers, actions };
-  user.scope_users = scopeUsers;
-  user.api_actions = actions;
-  user.auth = { type: 'api_key', key_id: row.id, scopes, scope_users: scopeUsers, actions };
-  return user;
+  actor.api_scopes = scopes;
+  actor.api_key_id = row.id;
+  actor.api_key = { id: row.id, name: row.name, prefix: row.prefix, scopes, allowed_ips: allowed, scope_users: scopeUsers, actions, owner_id: owner.id };
+  actor.scope_users = scopeUsers;
+  actor.api_actions = actions;
+  actor.auth = { type: 'api_key', key_id: row.id, scopes, scope_users: scopeUsers, actions };
+  return actor;
 }
